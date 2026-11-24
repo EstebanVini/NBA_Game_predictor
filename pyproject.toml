@@ -1,0 +1,16 @@
+[project]
+name = "nba-predictor"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "pyspark==3.5.3",
+    "delta-spark==3.2.1",
+    "pyyaml",
+    "pytest",
+    "chispa",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["data: requiere el lakehouse real en /data"]

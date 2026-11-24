@@ -4,17 +4,17 @@
 
 ## Actual
 - **Fase:** 0 — Entorno
-- **Tarea:** 0.1 — Estructura, `pyproject.toml`, `Makefile`, `.gitignore`
-- **Estado:** pendiente
+- **Tarea:** 0.2 (docker-expert) ∥ 0.3 (data-engineer) ∥ 0.5 (principal)
+- **Estado:** en curso
 
 ## Último paso terminado
-Paso 3: plan aprobado y guardado (`DEV_PLAN.md`, `STATUS.md`, `CLAUDE.md`).
+Tarea 0.1: `pyproject.toml`, `Makefile`, `.gitignore`, carpetas base. `git check-ignore data/x` OK.
 
 ## Siguiente paso exacto
-Tarea 0.1: crear carpetas de §6 que se usan en Fase 0, `pyproject.toml`, `Makefile` (targets §12), `.gitignore` con `data/`. Probar con `git check-ignore data/x`.
+0.2 docker-compose + imagen spark; 0.3 spark_session/paths/settings; 0.5 medir SportVU. Luego 0.4 smoke.
 
 ## Archivos tocados (tarea en curso)
-- (ninguno)
+- docker-compose.yml, docker/spark.Dockerfile, pipeline/common/*, conf/settings.yaml, docs/progress.md
 
 ## Pruebas
 | Prueba | Estado | Comando |
