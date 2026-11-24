@@ -4,7 +4,7 @@
 
 ## Actual
 - **Fase:** 1 — Ingesta bronze
-- **Tarea:** 1.1 (data-engineer: download.py + descargas) ∥ 1.4 (python-pro: preprocess_sportvu.py)
+- **Tarea:** 1.1 (data-engineer: download.py + descargas) en curso; 1.4 completa
 - **Estado:** en curso
 
 ## Último paso terminado
@@ -21,6 +21,7 @@ Esperar 1.1 y 1.4; luego 1.3+1.6 (data-engineer), 1.5 tras 1.4 y descarga SportV
 |---|---|---|
 | tests/pipeline/test_spark_session.py (2) | pasan | `make test` |
 | smoke CSV→Delta en clúster | pasa | `make smoke` |
+| tests/pipeline/test_preprocess_sportvu.py (1) | pasa | `make test` |
 
 ## Decisiones
 - Revisión de fase con la skill `ponytail:ponytail-review` sobre `git diff fase-<N-1>..HEAD` (ponytail no es subagente). Para F1: `git diff fase-0..HEAD`.
@@ -35,3 +36,4 @@ Esperar 1.1 y 1.4; luego 1.3+1.6 (data-engineer), 1.5 tras 1.4 y descarga SportV
 - Token Kaggle KGAT (Bearer) en `.env`: nunca imprimirlo ni commitearlo.
 - Docker Desktop debe estar arriba (`systemctl --user start docker-desktop`); el usuario no está en el grupo `docker`.
 - Fecha de entrega real del proyecto pendiente (PLAN.md §11).
+- La VM de Docker Desktop tiene 7.4 GB de RAM (12 CPU) y los workers piden 2×8 GB. preprocess_sportvu usa 3 procesos (~1 GB c/u). Pedir al usuario más memoria para Docker.
