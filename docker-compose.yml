@@ -24,6 +24,9 @@ services:
 
   spark:  # docker compose run --rm spark <cmd>
     <<: *spark
+    env_file:  # credenciales (KAGGLE_API); .env está en .gitignore
+      - path: .env
+        required: false
     environment:
       SPARK_MASTER_URL: spark://spark-master:7077
     depends_on: [spark-master]
