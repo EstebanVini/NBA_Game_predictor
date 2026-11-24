@@ -1,0 +1,47 @@
+x-spark: &spark
+  build:
+    context: .
+    dockerfile: docker/spark.Dockerfile
+  image: nba-spark
+  user: "1000:1000"
+  volumes:
+    - ./data:/data
+    - .:/opt/project
+
+services:
+  spark-master:
+    <<: *spark
+    command: /usr/local/lib/python3.11/site-packages/pyspark/bin/spark-class org.apache.spark.deploy.master.Master --host spark-master
+    ports: ["8080:8080", "7077:7077"]
+
+  spark-worker-1: &worker
+    <<: *spark
+    command: /usr/local/lib/python3.11/site-packages/pyspark/bin/spark-class org.apache.spark.deploy.worker.Worker --cores 4 --memory 8g spark://spark-master:7077
+    depends_on: [spark-master]
+
+  spark-worker-2:
+    <<: *worker
+
+  spark:  # docker compose run --rm spark <cmd>
+    <<: *spark
+    environment:
+      SPARK_MASTER_URL: spark://spark-master:7077
+    depends_on: [spark-master]
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow
+    user: "1000:1000"
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////data/mlflow.db --default-artifact-root /data/mlflow
+    ports: ["5000:5000"]
+    volumes:
+      - ./data:/data
+
+  api:  # placeholder, se completa en Fase 7
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    user: "1000:1000"
+    ports: ["8000:8000"]
+    volumes:
+      - ./data:/data
