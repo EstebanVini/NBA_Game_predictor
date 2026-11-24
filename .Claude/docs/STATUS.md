@@ -3,18 +3,18 @@
 > Actualizar después de CADA tarea. Si la sesión se corta, otra debe poder continuar leyendo solo este archivo y `DEV_PLAN.md`.
 
 ## Actual
-- **Fase:** 0 — Entorno → **completa** (tag `fase-0`). Esperando confirmación del usuario para Fase 1.
-- **Tarea:** —
-- **Estado:** completa
+- **Fase:** 1 — Ingesta bronze
+- **Tarea:** 1.1 (data-engineer: download.py + descargas) ∥ 1.4 (python-pro: preprocess_sportvu.py)
+- **Estado:** en curso
 
 ## Último paso terminado
-Fase 0 cerrada: criterios verificados, revisión ponytail aplicada, `.Claude/docs/phases/fase-0.md` escrito, casillas marcadas.
+Usuario confirmó Fase 1. py7zr agregado a pyproject e imagen reconstruida.
 
 ## Siguiente paso exacto
-Con la confirmación del usuario: iniciar Fase 1, tarea 1.1 (`pipeline/bronze/download.py`, data-engineer). Antes pedir `~/.kaggle/kaggle.json` y confirmar que Docker Desktop está arriba (`docker compose ps`).
+Esperar 1.1 y 1.4; luego 1.3+1.6 (data-engineer), 1.5 tras 1.4 y descarga SportVU, 1.2 cuando haya credenciales Kaggle.
 
 ## Archivos tocados (tarea en curso)
-- (ninguno)
+- pipeline/bronze/download.py, pipeline/bronze/preprocess_sportvu.py, tests/pipeline/test_bronze.py
 
 ## Pruebas
 | Prueba | Estado | Comando |
