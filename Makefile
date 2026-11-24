@@ -2,7 +2,7 @@
 DC  = docker compose
 RUN = $(DC) run --rm spark
 
-.PHONY: setup smoke test test-data down
+.PHONY: setup smoke test test-data
 
 setup:  ## construye la imagen y levanta el clúster
 	$(DC) build
@@ -16,6 +16,3 @@ test:  ## pytest sin datos reales
 
 test-data:  ## pytest sobre el lakehouse real (K=filtro opcional)
 	$(RUN) pytest -m data $(if $(K),-k $(K))
-
-down:
-	$(DC) down
