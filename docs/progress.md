@@ -20,3 +20,14 @@ Muestra: 10 partidos repartidos en la temporada (uno de cada 63 del índice), de
 **Conclusión:** ~64 GB descomprimidos, muy por encima del mínimo de 15 GB. No hace falta el plan B (§10).
 
 Reproducir: índice en `data/raw/sportvu_index.txt` (`gh api repos/linouk23/NBA-Player-Movements/contents/data/2016.NBA.Raw.SportVU.Game.Logs`), muestra en `data/raw/sportvu_sample/` y `data/raw/sportvu_sample_json/`.
+
+## Fase 1 — Ingesta bronze
+
+### Descargas crudas (`python -m pipeline.bronze.download`)
+| Carpeta | Contenido | Tamaño |
+|---|---|---|
+| `data/raw/nba_data` | 116 CSV: pbp `nbastats[_po]_1996..2024`, tiros `shotdetail[_po]_1996..2024` | 3.9 GB |
+| `data/raw/sportvu` | 636 `.7z` (≈64 GB descomprimidos) | 3.6 GB |
+| `data/raw/kaggle` | `nba.sqlite` + `csv/` (game, team, play_by_play, …) | 4.4 GB |
+
+`nba_data` no trae pbp v2 para 2025-26 (`nbastats_2025` no existe; solo `nbastatsv3_2025`). Fuera del rango del plan.
