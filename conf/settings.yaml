@@ -1,0 +1,17 @@
+# Rutas (relativas a data_root; DATA_ROOT en el entorno sobreescribe la raíz)
+data_root: /data
+paths:
+  raw: raw
+  landing: landing
+  lakehouse: lakehouse   # bronze/, silver/, gold/ dentro
+  models: models
+
+seasons: {first: "1996-97", last: "2024-25"}
+
+# Splits temporales (PLAN §3.1), inclusivos
+splits:
+  train: ["1996-97", "2018-19"]
+  val: ["2019-20", "2021-22"]
+  test: ["2022-23", "2024-25"]
+
+windows: [5, 10, 20]
