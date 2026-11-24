@@ -4,7 +4,7 @@
 
 ## Actual
 - **Fase:** 1 — Ingesta bronze
-- **Tarea:** 1.2+1.3+1.6 (data-engineer, en curso) ∥ preprocesado completo SportVU (principal, en curso). 1.1 y 1.4 completas.
+- **Tarea:** 1.2+1.3+1.6 (data-engineer, en curso) ∥ 1.5 código + prueba unitaria (data-engineer, en curso; sin corrida real) ∥ preprocesado completo SportVU (principal, en curso). 1.1 y 1.4 completas.
 - **Estado:** en curso
 
 ## Último paso terminado
@@ -14,7 +14,7 @@
 Al terminar: revisar/commit 1.2/1.3/1.6. Preprocesado: `docker compose run --rm --no-deps spark python -m pipeline.bronze.preprocess_sportvu /data/raw/sportvu /data/raw/sportvu_jsonl 4` (idempotente; si se corta, borrar `data/raw/sportvu_jsonl/.tmp_*` y relanzar). Luego 1.5 ingest_sportvu (data-engineer), target `make ingest`, criterios.
 
 ## Archivos tocados (tarea en curso)
-- pipeline/common/schemas.py, pipeline/bronze/ingest_{games,pbp,shots}.py, pipeline/bronze/ingestion_log.py, tests/pipeline/test_bronze.py
+- pipeline/common/schemas.py, pipeline/bronze/ingest_{games,pbp,shots}.py, pipeline/bronze/ingestion_log.py, tests/pipeline/test_bronze.py, pipeline/bronze/ingest_sportvu.py, tests/pipeline/test_ingest_sportvu.py
 
 ## Pruebas
 | Prueba | Estado | Comando |
