@@ -204,7 +204,7 @@ Cada fase cierra con: `make test` en verde, `make test-data` en verde para las p
 ---
 
 ## Checklist de tareas
-- Fase 0: - [ ] 0.1 · - [ ] 0.2 · - [ ] 0.3 · - [ ] 0.4 · - [ ] 0.5 · - [ ] revisión ponytail · - [ ] criterios
+- Fase 0: - [x] 0.1 · - [x] 0.2 · - [x] 0.3 · - [x] 0.4 · - [x] 0.5 · - [x] revisión ponytail · - [x] criterios
 - Fase 1: - [ ] 1.1 · - [ ] 1.2 · - [ ] 1.3 · - [ ] 1.4 · - [ ] 1.5 · - [ ] 1.6 · - [ ] revisión ponytail · - [ ] criterios
 - Fase 2: - [ ] 2.1 · - [ ] 2.2 · - [ ] 2.3 · - [ ] 2.4 · - [ ] 2.5 · - [ ] revisión ponytail · - [ ] criterios
 - Fase 3: - [ ] 3.1 · - [ ] 3.2 · - [ ] 3.3 · - [ ] 3.4 · - [ ] revisión ponytail · - [ ] criterios

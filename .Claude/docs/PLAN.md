@@ -284,12 +284,12 @@ Cruzan una dimensión ofensiva de A con la defensiva correspondiente de B:
 ### Fase 0 — Entorno
 
 **Tareas**
-- [ ] Crear la estructura de carpetas de §6, `pyproject.toml`, `Makefile`, `.gitignore`.
-- [ ] `docker-compose.yml` con `spark-master`, 2 `spark-worker`, `mlflow`, `api`. Volumen compartido `./data:/data`.
-- [ ] `pipeline/common/spark_session.py`: `get_spark(app_name)` con Delta Lake configurado (`spark.sql.extensions`, `spark.sql.catalog.spark_catalog`).
-- [ ] `conf/settings.yaml` con rutas, temporadas, splits (§3.1) y tamaños de ventana.
-- [ ] Descargar 10 partidos de SportVU, descomprimir y **medir** tamaño promedio por partido. Extrapolar a ~631 partidos y registrar en `docs/progress.md`.
-- [ ] Job de prueba: leer un CSV, escribir una tabla Delta, leerla de vuelta.
+- [x] Crear la estructura de carpetas de §6, `pyproject.toml`, `Makefile`, `.gitignore`.
+- [x] `docker-compose.yml` con `spark-master`, 2 `spark-worker`, `mlflow`, `api`. Volumen compartido `./data:/data`.
+- [x] `pipeline/common/spark_session.py`: `get_spark(app_name)` con Delta Lake configurado (`spark.sql.extensions`, `spark.sql.catalog.spark_catalog`).
+- [x] `conf/settings.yaml` con rutas, temporadas, splits (§3.1) y tamaños de ventana.
+- [x] Descargar 10 partidos de SportVU, descomprimir y **medir** tamaño promedio por partido. Extrapolar a ~631 partidos y registrar en `docs/progress.md`.
+- [x] Job de prueba: leer un CSV, escribir una tabla Delta, leerla de vuelta.
 
 **Criterios de aceptación**
 - `make setup && make smoke` corre sin errores.
