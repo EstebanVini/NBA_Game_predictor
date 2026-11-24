@@ -8,10 +8,10 @@
 - **Estado:** en curso
 
 ## Último paso terminado
-Usuario confirmó Fase 1. py7zr agregado a pyproject e imagen reconstruida.
+Usuario confirmó Fase 1. py7zr en la imagen. Token Kaggle en `.env` (KAGGLE_API, ignorado por git) cargado en el servicio spark con env_file.
 
 ## Siguiente paso exacto
-Esperar 1.1 y 1.4; luego 1.3+1.6 (data-engineer), 1.5 tras 1.4 y descarga SportVU, 1.2 cuando haya credenciales Kaggle.
+Esperar 1.1 y 1.4; luego 1.3+1.6 (data-engineer), 1.5 tras 1.4 y descarga SportVU, 1.2 con datos de Kaggle (el agente de 1.1 también descarga Kaggle).
 
 ## Archivos tocados (tarea en curso)
 - pipeline/bronze/download.py, pipeline/bronze/preprocess_sportvu.py, tests/pipeline/test_bronze.py
@@ -32,6 +32,6 @@ Esperar 1.1 y 1.4; luego 1.3+1.6 (data-engineer), 1.5 tras 1.4 y descarga SportV
 - Cada fase termina con `git tag fase-N`.
 
 ## Problemas abiertos
-- F1 necesita credenciales de Kaggle (`~/.kaggle/kaggle.json`).
+- Token Kaggle KGAT (Bearer) en `.env`: nunca imprimirlo ni commitearlo.
 - Docker Desktop debe estar arriba (`systemctl --user start docker-desktop`); el usuario no está en el grupo `docker`.
 - Fecha de entrega real del proyecto pendiente (PLAN.md §11).
