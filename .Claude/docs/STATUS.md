@@ -4,17 +4,18 @@
 
 ## Actual
 - **Fase:** 1 — Ingesta bronze
-- **Tarea:** 1.2+1.3+1.6 (data-engineer, en curso) ∥ 1.5 código + prueba unitaria (data-engineer, en curso; sin corrida real) ∥ preprocesado completo SportVU (principal, en curso). 1.1 y 1.4 completas.
+- **Tarea:** corridas reales: ingest games→pbp→shots (clúster) ∥ preprocesado SportVU (4 procesos). Código 1.2/1.3/1.5/1.6 commiteado (ce79f27), `make ingest` agregado.
 - **Estado:** en curso
 
 ## Último paso terminado
-1.1 descargas completas (nba_data 116 CSV 3.9 GB, SportVU 636 .7z 3.6 GB, Kaggle 4.4 GB). Docker VM subida a 23 GB / 12 CPU por el usuario. mlflow detenido hasta F5.
+Código de las 4 ingestas + ingestion_log con pruebas unitarias en verde (7/7). La corrida previa de games había quedado sin `_delta_log`: se borró bronze/games e ingestion_log y se relanzó.
 
 ## Siguiente paso exacto
-Al terminar: revisar/commit 1.2/1.3/1.6. Preprocesado: `docker compose run --rm --no-deps spark python -m pipeline.bronze.preprocess_sportvu /data/raw/sportvu /data/raw/sportvu_jsonl 4` (idempotente; si se corta, borrar `data/raw/sportvu_jsonl/.tmp_*` y relanzar). Luego 1.5 ingest_sportvu (data-engineer), target `make ingest`, criterios.
+Al terminar preprocesado (636 .jsonl en `data/raw/sportvu_jsonl`): `docker compose run --rm spark python -m pipeline.bronze.ingest_sportvu`. Luego `make test-data K=bronze`, tamaños por tabla en `docs/progress.md`, revisión ponytail de F1, `phases/fase-1.md`, tag.
+Si el preprocesado se corta: borrar `data/raw/sportvu_jsonl/*.jsonl.tmp` y `.tmp_*`, relanzar (salta los hechos).
 
 ## Archivos tocados (tarea en curso)
-- pipeline/common/schemas.py, pipeline/bronze/ingest_{games,pbp,shots}.py, pipeline/bronze/ingestion_log.py, tests/pipeline/test_bronze.py, pipeline/bronze/ingest_sportvu.py, tests/pipeline/test_ingest_sportvu.py
+- Makefile (target ingest)
 
 ## Pruebas
 | Prueba | Estado | Comando |
@@ -23,6 +24,8 @@ Al terminar: revisar/commit 1.2/1.3/1.6. Preprocesado: `docker compose run --rm 
 | smoke CSV→Delta en clúster | pasa | `make smoke` |
 | tests/pipeline/test_preprocess_sportvu.py (1) | pasa | `make test` |
 | tests/pipeline/test_download.py (1) | pasa | `make test` |
+| tests/pipeline/test_bronze.py (2 unit) | pasan | `make test` |
+| tests/pipeline/test_ingest_sportvu.py (1) | pasa | `make test` |
 
 ## Decisiones
 - Docker VM: 23 GB / 12 CPU. preprocess_sportvu ~1 GB RSS por proceso; usar 4 mientras corre Spark.
