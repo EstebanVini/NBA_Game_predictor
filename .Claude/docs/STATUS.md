@@ -4,7 +4,7 @@
 
 ## Actual
 - **Fase:** 1 — Ingesta bronze
-- **Tarea:** preprocesado SportVU (4 procesos) → luego ingest_sportvu. games/pbp/shots ya ingeridos. Código 1.2/1.3/1.5/1.6 commiteado (ce79f27), `make ingest` agregado.
+- **Tarea:** ingest_sportvu corriendo en clúster (log en scratchpad). Preprocesado completo: 632 .jsonl, 61 GB. Código 1.2/1.3/1.5/1.6 commiteado (ce79f27), `make ingest` agregado.
 - **Estado:** en curso
 
 ## Último paso terminado
@@ -17,8 +17,10 @@ Código de las 4 ingestas + ingestion_log con pruebas unitarias en verde (7/7). 
 | bronze/pbp | 16 699 012, 29 temporadas | 427 MB | 2.9 GB (58 CSV) |
 | bronze/shots | 6 094 438, 29 temporadas | 62 MB | 1.2 GB (58 CSV) |
 
+Preprocesado SportVU: OK 632 / 636 en 1952 s, pico 1.3 GB RSS por proceso. Los 4 fallidos (01.14.2016 CHI@PHI, CLE@SAS, DET@MEM; 01.23.2016 UTA@WAS) son .7z vacíos de 32 bytes en el repo de origen.
+
 ## Siguiente paso exacto
-Al terminar preprocesado (636 .jsonl en `data/raw/sportvu_jsonl`): `docker compose run --rm spark python -m pipeline.bronze.ingest_sportvu`. Luego `make test-data K=bronze`, tamaños por tabla en `docs/progress.md`, revisión ponytail de F1, `phases/fase-1.md`, tag.
+Al terminar ingest_sportvu (si falla, relanzar: sobrescribe): `make test-data K=bronze`, tamaños por tabla en `docs/progress.md`, revisión ponytail de F1, `phases/fase-1.md`, tag.
 Si el preprocesado se corta: borrar `data/raw/sportvu_jsonl/*.jsonl.tmp` y `.tmp_*`, relanzar (salta los hechos).
 
 ## Archivos tocados (tarea en curso)
