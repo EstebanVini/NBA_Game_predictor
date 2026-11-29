@@ -57,13 +57,7 @@ def test_games_season_y_dedupe(spark, tmp_path):
 def test_bronze_tables_readable():
     spark = get_spark("test_bronze_data")
     for t in ["games", "pbp", "shots", "ingestion_log", "tracking"]:
-        try:
-            n = spark.read.format("delta").load(table_path("bronze", t)).count()
-        except Exception:
-            if t == "tracking":  # lo agrega otra tarea
-                pytest.skip("bronze/tracking aún no existe")
-            raise
-        assert n > 0, t
+        assert spark.read.format("delta").load(table_path("bronze", t)).limit(1).count() == 1, t
 
 
 @pytest.mark.data

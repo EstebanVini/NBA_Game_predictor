@@ -14,9 +14,8 @@ import py7zr
 
 from pipeline.common.paths import data_root
 
-# Pico medido ~1.0 GB RSS por worker (partido ~100 MB). La VM de Docker Desktop tiene 7.4 GB y con 6 workers
-# el OOM mata un worker y Pool se cuelga; 3 es seguro. Subir si se amplía la memoria de Docker.
-WORKERS = 3
+# Pico medido 1.3 GB RSS por worker; un OOM cuelga Pool. 4 caben en la VM de 23 GB junto al clúster Spark.
+WORKERS = 4
 
 
 def convert(args: tuple[Path, Path]) -> tuple[str, str, int]:

@@ -16,11 +16,10 @@ READ_SCHEMA = "gameid string, eventId string, moments array<array<string>>"
 POSITION = "array<array<double>>"  # [team_id, player_id, x, y, z]
 
 
-def ingest_sportvu(spark, pattern: str) -> None:
-    pattern = f"{pattern}/*.jsonl" if Path(pattern).is_dir() else pattern
-    files = sorted(glob(pattern))
+def ingest_sportvu(spark, src: str) -> None:
+    files = sorted(glob(f"{src}/*.jsonl"))
     if not files:
-        raise FileNotFoundError(f"sin archivos para {pattern}")
+        raise FileNotFoundError(f"sin .jsonl en {src}")
     m = F.explode("moments").alias("m")
     df = spark.read.schema(READ_SCHEMA).option("mode", "FAILFAST").json(files).select("gameid", "eventId", m)
     df = df.select(

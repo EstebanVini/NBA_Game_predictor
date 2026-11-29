@@ -13,7 +13,7 @@ smoke:  ## job de prueba Spark + Delta
 
 ingest:  ## Fase 1 completa (descarga y preprocesado son idempotentes)
 	$(RUN) python -m pipeline.bronze.download
-	$(RUN) python -m pipeline.bronze.preprocess_sportvu /data/raw/sportvu /data/raw/sportvu_jsonl 4
+	$(RUN) python -m pipeline.bronze.preprocess_sportvu
 	for m in ingest_games ingest_pbp ingest_shots ingest_sportvu; do $(RUN) python -m pipeline.bronze.$$m || exit 1; done
 
 test:  ## pytest sin datos reales

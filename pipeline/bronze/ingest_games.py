@@ -10,7 +10,7 @@ from pipeline.common.schemas import GAMES
 from pipeline.common.spark_session import get_spark
 
 
-INT_COLS = [f.name for f in GAMES if f.name not in ("season_id",) and f.dataType.simpleString() == "double" and "pct" not in f.name]
+INT_COLS = [f.name for f in GAMES if f.dataType.simpleString() == "double" and "pct" not in f.name]
 
 
 def ingest_games(spark, path: str) -> int:
