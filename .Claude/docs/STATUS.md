@@ -4,11 +4,18 @@
 
 ## Actual
 - **Fase:** 1 — Ingesta bronze
-- **Tarea:** corridas reales: ingest games→pbp→shots (clúster) ∥ preprocesado SportVU (4 procesos). Código 1.2/1.3/1.5/1.6 commiteado (ce79f27), `make ingest` agregado.
+- **Tarea:** preprocesado SportVU (4 procesos) → luego ingest_sportvu. games/pbp/shots ya ingeridos. Código 1.2/1.3/1.5/1.6 commiteado (ce79f27), `make ingest` agregado.
 - **Estado:** en curso
 
 ## Último paso terminado
 Código de las 4 ingestas + ingestion_log con pruebas unitarias en verde (7/7). La corrida previa de games había quedado sin `_delta_log`: se borró bronze/games e ingestion_log y se relanzó.
+
+## Resultados corridas reales
+| Tabla | Filas | Delta en disco | Crudo leído |
+|---|---|---|---|
+| bronze/games | 65 642 (56 dup. eliminados de 65 698), 77 temporadas | 313 MB | 20 MB |
+| bronze/pbp | 16 699 012, 29 temporadas | 427 MB | 2.9 GB (58 CSV) |
+| bronze/shots | 6 094 438, 29 temporadas | 62 MB | 1.2 GB (58 CSV) |
 
 ## Siguiente paso exacto
 Al terminar preprocesado (636 .jsonl en `data/raw/sportvu_jsonl`): `docker compose run --rm spark python -m pipeline.bronze.ingest_sportvu`. Luego `make test-data K=bronze`, tamaños por tabla en `docs/progress.md`, revisión ponytail de F1, `phases/fase-1.md`, tag.
