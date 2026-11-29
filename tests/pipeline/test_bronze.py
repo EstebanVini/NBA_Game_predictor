@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from pipeline.bronze.ingest_games import ingest_games
@@ -46,9 +48,17 @@ def test_games_season_y_dedupe(spark, tmp_path):
     f = tmp_path / "game.csv"
     # game_id duplicado: gana la fila con menos nulos.
     f.write_text("\n".join([GAME_HEAD, game_row(21996, 29600001, "98.0", nulls=True), game_row(21996, "0029600001"), game_row(42000, "0042000101")]) + "\n")
-    assert ingest_games(spark, str(f)) == 1
+    gl = tmp_path / "gamelog"
+    gl.mkdir()
+    head = ["SEASON_ID", "TEAM_ID", "GAME_ID", "GAME_DATE", "MATCHUP", "WL", "PTS"]
+    rows = [["22023", 1, "0022300001", "2023-10-24", "AAA vs. BBB", "W", 110], ["22023", 2, "0022300001", "2023-10-24", "BBB @ AAA", "L", 99],
+            ["22023", 3, "0022300002", "2023-10-24", "CCC @ DDD", "L", 90]]  # sin el lado local: se descarta
+    (gl / "2023-24_Regular_Season.json").write_text(json.dumps({"resultSets": [{"headers": head, "rowSet": rows}]}))
+    assert ingest_games(spark, str(f), str(gl)) == 1
     rows = {r.game_id: r for r in spark.read.format("delta").load(table_path("bronze", "games")).collect()}
-    assert sorted(rows) == ["0029600001", "0042000101"]
+    assert sorted(rows) == ["0022300001", "0029600001", "0042000101"]
+    g = rows["0022300001"]
+    assert (g.season, g.team_id_home, g.team_id_away, g.pts_home, g.pts_away, str(g.game_date)) == ("2023-24", 1, 2, 110, 99, "2023-10-24")
     assert rows["0029600001"].season == "1996-97" and rows["0029600001"].pts_home == 100
     assert rows["0042000101"].season == "2000-01"
 
