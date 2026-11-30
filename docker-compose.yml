@@ -7,6 +7,10 @@ x-spark: &spark
   volumes:
     - ./data:/data
     - .:/opt/project
+  environment: &spark-env
+    # Scratch/spill de Spark en el disco del host (visible, borrable con rm), no en la capa del contenedor:
+    # ahí infla Docker.raw, que no se encoge. Limpiar data/spark-tmp/ cuando no corra ningún job.
+    SPARK_LOCAL_DIRS: /data/spark-tmp
 
 services:
   spark-master:
@@ -28,6 +32,7 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *spark-env
       SPARK_MASTER_URL: spark://spark-master:7077
     depends_on: [spark-master]
 
