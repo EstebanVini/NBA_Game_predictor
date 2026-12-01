@@ -48,3 +48,10 @@ gcloud dataproc clusters create nba-spark --region=us-central1 --zone=us-central
 Imagen 2.2 = Spark 3.5 (desde 2.2 los nodos nacen sin IP pública: sin `--public-ip-address` no hay internet para descargas ni para `spark.jars.packages`) + Python 3.11 (igual que `nba-spark`). Descargas y preprocesado de SportVU se hacen por SSH en el master y se suben a `gs://…/nba/raw/` (lo hecho por SSH no cuenta como job: subir `--max-idle` mientras tanto).
 
 Jobs: `make gcp-submit JOB=pipeline.bronze.ingest_games [ARGS=...]` (prueba: `make gcp-smoke`). Empaqueta `pipeline/` + `conf/` en `build/code.zip`, trae Delta 3.2.1 con `spark.jars.packages` y `pipeline/gcp.py` fija `DATA_ROOT=gs://…` en el driver. En código Spark, las rutas salen de `paths.uri()` / `table_path()` (strings); `data_root()` (Path) es solo para scripts locales en Python puro.
+
+### Recorte de alcance (2026-12-01) — cambio respecto al plan
+Los lineamientos del curso piden una recomendación de negocio (documento, ≥ 5 gráficas, arquitectura, costo vs. beneficio, notebook, presentación de 15 min) y dejan fuera el pipeline productivo y la infraestructura permanente. Por eso:
+- **Fuera:** Fase 6 completa (extractor diario de stats.nba.com, MERGE incremental, cron/Airflow, Streaming, reentrenamiento), homelab, `/admin/reload`, prueba de carga y MLflow. Quedan como "siguientes pasos".
+- **Reducido:** Fase 7 = FastAPI (`/predict`, `/teams`, `/health`) + una página HTML de consulta, corriendo local en la demo.
+- **Nuevo:** Fase 8 (notebook, gráficas, documento, presentación) y `ml/business_case.py` (pérdida simulada del casino con momios de Elo vs. del modelo).
+- Caso de negocio hipotético: casa de apuestas que fija momios; la "referencia actual" es el modelo Elo.
