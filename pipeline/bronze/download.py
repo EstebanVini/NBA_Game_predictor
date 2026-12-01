@@ -16,6 +16,7 @@ from pathlib import Path
 from pipeline.common.paths import data_root
 
 NBA_INDEX = "https://raw.githubusercontent.com/shufinskiy/nba_data/main/list_data.txt"
+SPORTVU_API = "https://api.github.com/repos/linouk23/NBA-Player-Movements/contents/data/2016.NBA.Raw.SportVU.Game.Logs"
 KAGGLE_URL = "https://www.kaggle.com/api/v1/datasets/download/wyattowalsh/basketball"
 PREFIXES = ["nbastats", "nbastats_po", "shotdetail", "shotdetail_po"]
 YEARS = range(1996, 2025)
@@ -73,7 +74,11 @@ def nba_data() -> None:
 def sportvu() -> None:
     out = data_root() / "raw" / "sportvu"
     out.mkdir(parents=True, exist_ok=True)
-    lines = (data_root() / "raw" / "sportvu_index.txt").read_text().split()
+    index = data_root() / "raw" / "sportvu_index.txt"
+    if not index.exists():  # máquina nueva (p. ej. el master de Dataproc): se arma desde la API de GitHub
+        files = json.load(urllib.request.urlopen(SPORTVU_API, timeout=60))
+        index.write_text("".join(f"{f['size']} {f['download_url']}\n" for f in files if f["name"].endswith(".7z")))
+    lines = index.read_text().split()
     items = list(zip(map(int, lines[::2]), lines[1::2]))
 
     def one(item):
