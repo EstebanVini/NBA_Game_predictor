@@ -2,7 +2,24 @@
 DC  = docker compose
 RUN = $(DC) run --rm spark
 
-.PHONY: setup smoke test test-data
+# Dataproc (GCP): el clúster se crea a mano, ver docs/progress.md "Despliegue en Dataproc"
+GCP_CLUSTER ?= nba-spark
+GCP_REGION  ?= us-central1
+GCP_ROOT    ?= gs://elbucketdelaclasedeesteban/nba
+
+.PHONY: setup smoke test test-data gcp-submit gcp-smoke
+
+gcp-submit:  ## corre JOB=pipeline.x [ARGS="..."] en Dataproc con DATA_ROOT=GCP_ROOT
+	@test -n "$(JOB)" || (echo "falta JOB=pipeline.modulo" && exit 1)
+	mkdir -p build && rm -f build/code.zip
+	python3 -m zipfile -c build/code.zip pipeline conf
+	gcloud dataproc jobs submit pyspark pipeline/gcp.py \
+	  --cluster=$(GCP_CLUSTER) --region=$(GCP_REGION) --py-files=build/code.zip \
+	  --properties=spark.jars.packages=io.delta:delta-spark_2.12:3.2.1 \
+	  -- $(GCP_ROOT) $(JOB) $(ARGS)
+
+gcp-smoke:  ## job de prueba Spark + Delta sobre GCS
+	$(MAKE) gcp-submit JOB=pipeline.smoke
 
 setup:  ## construye la imagen y levanta el clúster
 	$(DC) build

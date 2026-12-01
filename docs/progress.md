@@ -31,3 +31,20 @@ Reproducir: índice en `data/raw/sportvu_index.txt` (`gh api repos/linouk23/NBA-
 | `data/raw/kaggle` | `nba.sqlite` + `csv/` (game, team, play_by_play, …) | 4.4 GB |
 
 `nba_data` no trae pbp v2 para 2025-26 (`nbastats_2025` no existe; solo `nbastatsv3_2025`). Fuera del rango del plan.
+
+### Despliegue en Dataproc (2026-12-01) — cambio respecto al plan
+**Problema:** el clúster Docker local se quedó sin disco con el JSONL de SportVU (~65 GB) y era lento. **Alternativa adoptada:** los mismos jobs corren en Dataproc (GCP, us-central1) con el lakehouse en `gs://elbucketdelaclasedeesteban/nba`. Docker local se mantiene para pruebas (`make test`). Presupuesto: ≤ 5 USD.
+
+Clúster (se crea por sesión; `--max-idle`/`--max-age` lo borran solo, los datos viven en GCS):
+```bash
+gcloud dataproc clusters create nba-spark --region=us-central1 --zone=us-central1-a \
+  --image-version=2.2-debian12 \
+  --master-machine-type=e2-standard-4 --master-boot-disk-size=200GB \
+  --num-workers=2 --worker-machine-type=e2-standard-4 --worker-boot-disk-size=100GB \
+  --num-secondary-workers=2 --secondary-worker-type=spot \
+  --optional-components=JUPYTER --enable-component-gateway \
+  --max-idle=30m --max-age=6h --scopes=https://www.googleapis.com/auth/cloud-platform
+```
+Imagen 2.2 = Spark 3.5 + Python 3.11 (igual que `nba-spark`). Descargas y preprocesado de SportVU se hacen por SSH en el master y se suben a `gs://…/nba/raw/` (lo hecho por SSH no cuenta como job: subir `--max-idle` mientras tanto).
+
+Jobs: `make gcp-submit JOB=pipeline.bronze.ingest_games [ARGS=...]` (prueba: `make gcp-smoke`). Empaqueta `pipeline/` + `conf/` en `build/code.zip`, trae Delta 3.2.1 con `spark.jars.packages` y `pipeline/gcp.py` fija `DATA_ROOT=gs://…` en el driver. En código Spark, las rutas salen de `paths.uri()` / `table_path()` (strings); `data_root()` (Path) es solo para scripts locales en Python puro.
