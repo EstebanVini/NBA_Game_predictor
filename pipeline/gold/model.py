@@ -162,7 +162,10 @@ def main() -> None:
         "version": VERSION, "features": runs["modelo"][1], "reg_param": runs["modelo"][2],
         "mean": list(scaler.mean), "std": list(scaler.std), "coef": list(lr.coefficients), "intercept": lr.intercept,
         "elo_home": ELO_HOME, "splits": s, "test_metrics": results, "business_case": case,
-        "styles": {side: [r.label for r in catalog if r.side == side] for side in ("off", "def")},
+        # Nombres legibles de settings si corresponden al catálogo actual; si no, los automáticos.
+        "styles": {side: (SETTINGS.get("style_names", {}).get(side)
+                          if len(SETTINGS.get("style_names", {}).get(side, [])) == sum(r.side == side for r in catalog)
+                          else [r.label for r in catalog if r.side == side]) for side in ("off", "def")},
         "rows": {"matchups": total, "used": data.count()},
     }
     write_text(spark, uri(SETTINGS["paths"]["models"], VERSION, "model.json"), json.dumps(meta, indent=1))
