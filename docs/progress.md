@@ -119,4 +119,4 @@ KMeans k = 4 ofensiva (silhouette 0.165) y k = 4 defensa (0.196); clasificador s
 
 Caso casino (margen 5 %, 1 unidad por apuesta): momios Elo vs. apostador con modelo → −682 u (−20.4 %, 3,343 apuestas); momios del modelo vs. apostador con Elo → +138 u (+4.4 %, 3,129 apuestas). Los estilos no mejoran la log loss (ablación): aportan explicación, no precisión.
 
-Recortes por tiempo (siguientes pasos): sin SHAP (factores = coeficiente × variable estandarizada), sin calibración isotónica, sin GBT, sin ajuste de inicio de temporada en ventanas, sin Dockerfile de la API.
+**2026-12-07: API y página web descartadas** (decisión del usuario; código en el historial de git, commit a62d524). Recortes por tiempo (siguientes pasos): sin SHAP, sin calibración isotónica, sin GBT, sin ajuste de inicio de temporada en ventanas, sin Dockerfile de la API.

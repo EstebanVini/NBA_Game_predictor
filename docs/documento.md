@@ -10,7 +10,7 @@
 
 **Pregunta de negocio:** *¿puede el casino calcular sus propias probabilidades de victoria, mejores que la referencia, a partir de datos públicos de la NBA, y cuánto dejaría de perder?*
 
-**Solución:** procesamos **77 GB** de datos públicos (play-by-play de 1996 a 2025, tiros, y el tracking de jugadores SportVU de 2015-16 con 1,447 millones de posiciones) con **Apache Spark en Google Cloud Dataproc** y un lakehouse **Delta Lake** en Cloud Storage. Con ellos construimos perfiles de **estilo de juego** de cada equipo, su forma reciente y un rating Elo, y entrenamos un modelo que da la probabilidad de victoria de cualquier enfrentamiento. Una página web consulta el modelo y muestra la probabilidad, el momio justo y los factores que la explican.
+**Solución:** procesamos **77 GB** de datos públicos (play-by-play de 1996 a 2025, tiros, y el tracking de jugadores SportVU de 2015-16 con 1,447 millones de posiciones) con **Apache Spark en Google Cloud Dataproc** y un lakehouse **Delta Lake** en Cloud Storage. Con ellos construimos perfiles de **estilo de juego** de cada equipo, su forma reciente y un rating Elo, y entrenamos un modelo que da la probabilidad de victoria de cualquier enfrentamiento. El modelo calcula, para cada partido, la probabilidad de victoria de cada equipo y el momio justo que se deriva de ella.
 
 **Resultado principal:** en las tres temporadas de prueba (2022-23 a 2024-25, que el modelo nunca vio), el modelo acierta el **64.6 %** de los partidos y está **mejor calibrado que Elo** (error de calibración 1.3 % vs. 4.4 %). En la simulación del casino:
 
@@ -36,7 +36,7 @@
 - **Beneficiario:** el área de *trading* (fijación de momios) de la casa de apuestas.
 - **Decisión que apoya:** la línea de apertura de cada partido (probabilidad → momio con margen).
 - **Frecuencia:** diaria en temporada (unos 1,230 partidos regulares por año). En este proyecto el histórico se procesa una vez; la actualización diaria queda como siguiente paso.
-- **Uso:** una página web donde el trader elige dos equipos y quién es local, y obtiene la probabilidad de cada uno, el momio justo (decimal y americano), el estilo de cada equipo y los 3 factores que más pesan.
+- **Uso:** el modelo produce, en lote, la probabilidad de victoria de cada equipo por partido (tabla `gold/predictions`); de ahí sale el momio justo `1 / p` al que el trader le aplica el margen. Una interfaz de consulta (API + página) queda como siguiente paso.
 - **Fuera de alcance** (por los lineamientos): pipeline productivo, extracción diaria, infraestructura permanente.
 
 ---
@@ -58,7 +58,7 @@
 **f. Preparación: carga al data lake y esquema.** Los crudos se suben a `gs://…/nba/raw/` y se cargan en un lakehouse **Delta Lake** con arquitectura medallion:
 - **Bronze:** el dato crudo, tipado y sin reglas de negocio. Se lee como texto y se convierte cada columna **por nombre** a su tipo (`pipeline/common/schemas.py`). Cada fila guarda el archivo de origen (`source_file`) y `bronze/ingestion_log` registra filas y bytes por archivo.
 - **Silver:** partidos limpios y validados, box score avanzado por equipo-partido, métricas de tracking y estilos.
-- **Gold:** variables de cada partido calculadas **solo con partidos anteriores**, enfrentamientos (2 filas por partido) y el estado actual de cada equipo para la API.
+- **Gold:** variables de cada partido calculadas **solo con partidos anteriores**, enfrentamientos (2 filas por partido) y las predicciones del modelo.
 - **Llaves comunes:** `game_id` (texto de 10 caracteres), `team_id` (entero) y `game_date`. La abreviatura nunca se usa como llave porque cambia con las mudanzas (SEA→OKC, NJN→BKN).
 - **Diccionario de datos completo:** `docs/data_dictionary.md`.
 
@@ -85,7 +85,7 @@
 | `gold/matchups` = 2 × partidos válidos | 73,122 ✓ |
 | Promedios 2015-16 vs. oficiales de la NBA | Puntos 102.6 vs 102.7; % de triples 35.3 vs 35.4; triples por tiro 28.4 % vs 28.5 % |
 | Sin fuga de datos | Prueba automática que recalcula variables con partidos anteriores y compara con gold |
-| Pruebas automatizadas | 15 pruebas (bronze, silver, estilos, gold, API) |
+| Pruebas automatizadas | 13 pruebas (bronze, silver, estilos, gold) |
 
 Detalle de todo el registro de validaciones: `docs/progress.md`.
 
@@ -112,7 +112,8 @@ flowchart LR
   BR --> SI[(Silver<br/>partidos, box score,<br/>tracking, estilos)]
   SI --> GO[(Gold<br/>features sin fuga,<br/>matchups)]
   GO -->|MLlib| M[Modelo + JSON]
-  M --> API[FastAPI + página web<br/>sin Spark]
+  M --> P[(gold/predictions<br/>probabilidad por partido)]
+  P --> NB
   GO --> NB[Notebook<br/>gráficas]
 ```
 
@@ -121,7 +122,7 @@ flowchart LR
 | Procesamiento | **Apache Spark 3.5 en Dataproc 2.2** (clúster efímero: 3 nodos e2-standard-4 + 2 spot) | Spark obligatorio; 64 GB de JSON no caben en una laptop; el clúster se borra solo tras 30-120 min de inactividad | Docker local (se acabó el disco y era lento); Dataproc Serverless (mínimo de cómputo caro para este presupuesto); BigQuery (no es Spark) |
 | Almacenamiento | **Cloud Storage + Delta Lake** | Los datos sobreviven al clúster; Delta da escrituras atómicas e idempotentes y esquema | HDFS del clúster (se pierde al borrarlo) |
 | Modelo | **Regresión logística (MLlib)** con estandarización | Rápida, interpretable (cada factor tiene un coeficiente) y bien calibrada | Gradient boosting (más tiempo y menos interpretable, ganancia incierta) |
-| Consumo | **FastAPI + HTML** que lee un JSON exportado | La consulta no necesita Spark: responde en milisegundos | Servir desde Spark (lento y caro) |
+| Consumo | **Notebook de Jupyter en el clúster** + tabla `gold/predictions` | Muestra el ETL, las gráficas y las predicciones sin infraestructura adicional (KISS) | API + página web (pospuesta: fuera del alcance de los lineamientos) |
 
 **ETL por fase:**
 - **Extract:** `download.py` descarga las tres fuentes y `preprocess_sportvu.py` descomprime los `.7z` a JSON de una línea por evento (en paralelo). Todo se sube a `gs://…/raw/`.
@@ -130,10 +131,10 @@ flowchart LR
   - *Silver:* se reconstruye el partido desde el play-by-play y se valida el marcador. Se calculan posesiones, eficiencia, ritmo y tasas de tiro por zona por equipo, más la velocidad y la distancia al defensor desde el tracking.
   - *Estilos:* KMeans sobre 2015-16 (k elegido por silhouette) y un clasificador que extiende los estilos a 1996-2025.
   - *Gold:* Elo partido a partido y promedios móviles con `rowsBetween(-N, -1)`, es decir, **solo partidos anteriores**.
-- **Load:** cada tabla se escribe en Delta (sobrescritura idempotente, particionada por temporada). El modelo se exporta a `models/v1/model.json` + `teams.json` para la API.
+- **Load:** cada tabla se escribe en Delta (sobrescritura idempotente, particionada por temporada). El modelo (coeficientes y métricas) se exporta a `models/v1/model.json` y las predicciones de prueba a `gold/predictions` y `models/v1/predictions.csv`.
 
 **k. Pruebas.**
-- **Pruebas automatizadas** (`pytest`, 15): cada regla de limpieza con datos hechos a mano y resultados calculados de antemano. Incluyen la prueba de no fuga, la simetría (P(A) + P(B) = 1) y los errores de la API (equipo inexistente, mismo equipo).
+- **Pruebas automatizadas** (`pytest`, 13): cada regla de limpieza con datos hechos a mano y resultados calculados de antemano. Incluyen la prueba de no fuga y la simetría (P(A) + P(B) = 1).
 - **Contra qué se comparó el modelo:**
   - División temporal: entrenamiento 1996-2019, validación 2019-2022 (para elegir la regularización) y prueba 2022-2025.
   - Baselines: "siempre gana el local" y Elo.
@@ -201,6 +202,7 @@ El costo es despreciable frente al beneficio: una sola noche de apuestas cubre e
 3. Gradient boosting y calibración isotónica.
 4. Explicaciones SHAP por predicción.
 5. Comparar contra momios reales del mercado.
+6. Interfaz de consulta para el trader (API FastAPI + página web que lea el modelo exportado, sin Spark).
 
 **Recomendación final:** adoptar el modelo como base de las líneas de apertura del casino en lugar de Elo, con revisión humana del trader para lesiones. Empezar con un piloto de una temporada que compare la ganancia real contra la referencia actual.
 
@@ -208,4 +210,4 @@ El costo es despreciable frente al beneficio: una sola noche de apuestas cubre e
 
 ## Anexo
 - Notebook: `notebooks/proyecto.ipynb`. Se ejecuta en el clúster Dataproc con `jupyter nbconvert --execute`: hace el ETL de un partido de muestra de bronze a gold y genera las 5 gráficas.
-- Cómo reproducir todo: `docs/progress.md` ("Despliegue en Dataproc") y `Makefile` (`gcp-ingest`, `gcp-silver`, `team_style`, `gcp-gold`, `api`).
+- Cómo reproducir todo: `docs/progress.md` ("Despliegue en Dataproc") y `Makefile` (`gcp-ingest`, `gcp-silver`, `team_style`, `gcp-gold`).
