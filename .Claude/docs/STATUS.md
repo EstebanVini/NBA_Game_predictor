@@ -3,18 +3,15 @@
 > Actualizar después de CADA tarea. Si la sesión se corta, otra debe poder continuar leyendo solo este archivo y `DEV_PLAN.md`.
 
 ## Actual
-- **Fase:** 1 — Ingesta bronze (en Dataproc)
-- **Tarea:** 1.2/1.3/1.5/1.6 con código listo y probado en local; falta correrlos en el clúster.
-- **Estado:** en curso
+- **Fase:** 1 — Ingesta bronze
+- **Tarea:** cierre de fase
+- **Estado:** completa, esperando aprobación del usuario para pasar a Fase 2 (y `git tag fase-1`)
 
 ## Último paso terminado
-2026-12-01: alcance recortado (PLAN §1, §8: F6 fuera, F7 = API + página, F8 entregables académicos). Ingestas bronze escritas desde cero para GCS: `ingest_games`, `ingest_nba_data` (pbp + shots), `ingest_sportvu`, `ingestion_log.write_bronze`, `common/schemas.py`. Probadas con fixtures y con la temporada 2015-16 real de nba_data (568,411 eventos, 207,893 tiros, 1,230 partidos, sin nulos por casteo). Antes: Código adaptado a Dataproc (`paths.uri`, `get_spark`, `pipeline/gcp.py`, `make gcp-submit`).
+2026-12-07: `make gcp-ingest` y `pipeline.common.quality` en Dataproc. games 65,698 (56 `game_id` duplicados, All-Star) · pbp 16,699,012 · shots 6,094,438 · tracking 1,447,272,436 (631 partidos). Bronze 23.06 GB; crudos 77 GB. Reporte en `.Claude/docs/phases/fase-1.md`. PR: EstebanVini/NBA_Game_predictor#1.
 
 ## Siguiente paso exacto
-1. Crudos completos en `gs://elbucketdelaclasedeesteban/nba/raw/` (2026-12-07): nba_data 4.09 GB, sportvu 3.79 GB, kaggle 4.66 GB, sportvu_jsonl 64.43 GB (632 partidos; 4 `.7z` vacíos en origen). `make gcp-smoke` pasa.
-2. `make gcp-ingest` completo (games 65,698 · pbp 16.7 M · shots 6.1 M · tracking 1,447 M filas; bronze 23.06 GB). Falta: `make gcp-submit JOB=pipeline.common.quality` (unicidad de game_id y JSONL sin filas).
-3. (hecho) El encabezado de Kaggle `game.csv` coincide con `schemas.GAMES`.
-4. Reportar filas/tamaños por tabla en `docs/progress.md` → criterios F1 → revisión ponytail → `phases/fase-1.md`.
+Con la aprobación: `git tag fase-1` y empezar Fase 2 (silver): `games_clean.py` (temporada regular + playoffs, sin duplicados, `home_win`), validación de marcador PBP vs games, `team_game.py`, `tracking_team_game.py`, `quality.py`.
 
 ## Archivos tocados (tarea en curso)
 - pipeline/common/schemas.py, pipeline/bronze/{ingest_games,ingest_nba_data,ingest_sportvu,ingestion_log}.py, tests/pipeline/test_bronze.py, Makefile (`gcp-ingest`).

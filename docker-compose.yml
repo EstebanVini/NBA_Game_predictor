@@ -31,14 +31,6 @@ services:
       SPARK_MASTER_URL: spark://spark-master:7077
     depends_on: [spark-master]
 
-  mlflow:
-    image: ghcr.io/mlflow/mlflow
-    user: "1000:1000"
-    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////data/mlflow.db --default-artifact-root /data/mlflow
-    ports: ["5000:5000"]
-    volumes:
-      - ./data:/data
-
   api:  # placeholder, se completa en Fase 7
     profiles: ["api"]
     build:

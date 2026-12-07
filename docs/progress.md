@@ -69,3 +69,7 @@ El esquema supuesto para Kaggle `game.csv` coincidió con el archivo real (el jo
 Total en disco de `lakehouse/bronze/` (Delta/Parquet comprimido): **23.06 GB**. Crudos procesados: **77.0 GB** (nba_data 4.09 + kaggle 4.66 + JSONL de SportVU 64.43 + `.7z` 3.79). Requisito de ≥ 15 GB cumplido.
 
 Durante `ingest_sportvu`, Google reclamó un worker *spot* (`Lost executor ... Exit status: 143`): Spark reintentó las tareas en otro nodo y el job terminó bien. Delta solo registra archivos de tareas confirmadas, así que no hay duplicados. Riesgo documentado: con workers spot un job largo puede tardar más, pero no corrompe datos.
+
+### Calidad de bronze (`pipeline.common.quality`, 2026-12-07)
+- `bronze/games`: 65,698 filas, 65,642 `game_id` distintos → **56 duplicados**: partidos All-Star repetidos con `season_type` `All Star` y `All-Star`. Se resuelven en `silver/games` (F2).
+- `bronze/tracking`: 631 partidos. `0021500659.jsonl` (1.2 MB) no tiene momentos; además 4 `.7z` vacíos en el origen (636 → 632 → 631).

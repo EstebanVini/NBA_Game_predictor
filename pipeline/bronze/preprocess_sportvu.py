@@ -14,8 +14,8 @@ import py7zr
 
 from pipeline.common.paths import data_root
 
-# Pico medido ~1.0 GB RSS por worker (partido ~100 MB). La VM de Docker Desktop tiene 7.4 GB y con 6 workers
-# el OOM mata un worker y Pool se cuelga; 3 es seguro. Subir si se amplía la memoria de Docker.
+# Pico medido ~1.0 GB RSS por worker (partido ~100 MB). Con 7.4 GB de RAM y 6 workers
+# el OOM mata un worker y Pool se cuelga; 3 es seguro. Con 16 GB (master de Dataproc) se usaron 4.
 WORKERS = 3
 
 

@@ -23,7 +23,7 @@ gcp-smoke:  ## job de prueba Spark + Delta sobre GCS
 
 setup:  ## construye la imagen y levanta el clúster
 	$(DC) build
-	$(DC) up -d spark-master spark-worker-1 spark-worker-2 mlflow
+	$(DC) up -d spark-master spark-worker-1 spark-worker-2
 
 smoke:  ## job de prueba Spark + Delta
 	$(RUN) python -m pipeline.smoke

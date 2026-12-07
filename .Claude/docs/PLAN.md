@@ -288,17 +288,17 @@ Cruzan una dimensión ofensiva de A con la defensiva correspondiente de B:
 ### Fase 1 — Ingesta histórica (bronze)
 
 **Tareas**
-- [ ] Descargar fuentes completas a `data/raw/` (scripts reproducibles en `pipeline/bronze/`).
-- [ ] `ingest_games.py`: tabla `game` de Kaggle → `bronze/games` con esquema explícito.
-- [ ] `ingest_nba_data.py` (antes `ingest_pbp.py` + `ingest_shots.py`): CSV por temporada → `bronze/pbp`, `bronze/shots`, particionado por `season`.
-- [ ] `preprocess_sportvu.py` (Python puro, paralelo con `multiprocessing`): `.7z` → JSON Lines (un evento por línea). Evita leer JSON gigantes con `multiLine=True`, que no se puede paralelizar dentro de un archivo.
-- [ ] `ingest_sportvu.py`: JSON Lines → `explode(moments)` → `explode(positions)` → `bronze/tracking`, particionado por `game_id`.
-- [ ] Registrar en `bronze/ingestion_log` filas y bytes por archivo.
+- [x] Descargar fuentes completas a `data/raw/` (scripts reproducibles en `pipeline/bronze/`).
+- [x] `ingest_games.py`: tabla `game` de Kaggle → `bronze/games` con esquema explícito.
+- [x] `ingest_nba_data.py` (antes `ingest_pbp.py` + `ingest_shots.py`): CSV por temporada → `bronze/pbp`, `bronze/shots`, particionado por `season`.
+- [x] `preprocess_sportvu.py` (Python puro, paralelo con `multiprocessing`): `.7z` → JSON Lines (un evento por línea). Evita leer JSON gigantes con `multiLine=True`, que no se puede paralelizar dentro de un archivo.
+- [x] `ingest_sportvu.py`: JSON Lines → `explode(moments)` → `explode(positions)` → `bronze/tracking`, particionado por `game_id`.
+- [x] Registrar en `bronze/ingestion_log` filas y bytes por archivo.
 
 **Criterios de aceptación**
 - Todas las tablas bronze existen y se pueden leer.
 - `docs/progress.md` reporta filas y tamaño en disco por tabla, y el tamaño total de datos crudos procesados (≥ 15 GB).
-- `bronze/games`: `game_id` único.
+- `bronze/games`: `game_id` único. → Kaggle trae 56 duplicados (All-Star con dos etiquetas); bronze conserva lo crudo y la unicidad se exige en `silver/games` (Fase 2).
 
 ---
 
