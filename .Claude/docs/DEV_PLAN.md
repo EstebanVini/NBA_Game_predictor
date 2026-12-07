@@ -103,7 +103,7 @@ Criterios:
 | 2.1 | `quality.py` (conteos, nulos, unicidad) | data-engineer | `pipeline/common/quality.py` |
 | 2.2 | `games_clean.py` + reconstrucción de marcador desde PBP → `data_quality_issues`, `is_valid` | data-engineer | `pipeline/silver/games_clean.py` |
 | 2.3 | `team_game.py` (métricas §7.2, posesiones) | data-engineer | `pipeline/silver/team_game.py` |
-| 2.4 | `tracking_team_game.py` (dedupe momentos, defensor más cercano al tiro) | data-engineer | `pipeline/silver/tracking_team_game.py` |
+| 2.4 | `tracking_team_game.py` (dedupe momentos, defensor más cercano al tiro; velocidad media) | data-engineer | `pipeline/silver/tracking_team_game.py` |
 | 2.5 | `docs/data_dictionary.md` | documentation-engineer (lee esquemas reales que le paso) | `docs/data_dictionary.md` |
 
 Paralelo: 2.1 primero; 2.2 → 2.3; 2.4 ∥ 2.2/2.3; 2.5 al final. Pruebas `chispa` en `tests/pipeline/test_silver.py` (posesiones, dedupe, marcador).

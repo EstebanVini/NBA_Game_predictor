@@ -73,3 +73,20 @@ Durante `ingest_sportvu`, Google reclamó un worker *spot* (`Lost executor ... E
 ### Calidad de bronze (`pipeline.common.quality`, 2026-12-07)
 - `bronze/games`: 65,698 filas, 65,642 `game_id` distintos → **56 duplicados**: partidos All-Star repetidos con `season_type` `All Star` y `All-Star`. Se resuelven en `silver/games` (F2).
 - `bronze/tracking`: 631 partidos. `0021500659.jsonl` (1.2 MB) no tiene momentos; además 4 `.7z` vacíos en el origen (636 → 632 → 631).
+
+## Fase 2 — Silver
+
+### Validación local con la temporada 2015-16 real (antes de correr en Dataproc)
+| Métrica (promedio por equipo-partido) | `silver/team_game` | Oficial 2015-16 |
+|---|---|---|
+| Puntos | 102.6 | 102.7 |
+| Proporción de triples (`fg3a_rate`) | 28.4 % | 28.5 % |
+| % de triples | 35.3 % | 35.4 % |
+| Rebotes ofensivos | 10.4 | 10.4 |
+| % rebote ofensivo | 23.6 % | ~23 % |
+| Victorias del local | 59.0 % | 59 % |
+
+- Partidos inválidos: 7 de 1,230 (0.57 %), todos `marcador_vs_eventos` por 1 punto. `team_game` = 2,446 filas = 2 × 1,223 válidos.
+- Primera versión contaba rebotes de equipo (bola muerta entre tiros libres) → % rebote ofensivo de 31.5 %. Corregido: solo rebotes de jugador.
+- Tracking (1 partido real, 0021500492): velocidad media 5.8–6.0 pies/s. Defensor más cercano: con el segundo registrado del tiro salía 8.6–10 pies; el registro va ~2-3 s atrasado. Buscando en los 4 s previos el momento con el balón en manos del tirador (~1 pie), sale 4.6–5.3 pies (mediana 4.0), en línea con lo típico de la NBA.
+- `silver/games` sale del play-by-play (1996-97 a 2024-25); Kaggle no cubre las últimas temporadas y queda como validación independiente del marcador.

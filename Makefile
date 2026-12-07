@@ -7,7 +7,7 @@ GCP_CLUSTER ?= nba-spark
 GCP_REGION  ?= us-central1
 GCP_ROOT    ?= gs://elbucketdelaclasedeesteban/nba
 
-.PHONY: setup smoke test test-data gcp-submit gcp-smoke gcp-ingest
+.PHONY: setup smoke test test-data gcp-submit gcp-smoke gcp-ingest gcp-silver
 
 gcp-submit:  ## corre JOB=pipeline.x [ARGS="..."] en Dataproc con DATA_ROOT=GCP_ROOT
 	@test -n "$(JOB)" || (echo "falta JOB=pipeline.modulo" && exit 1)
@@ -36,3 +36,7 @@ test-data:  ## pytest sobre el lakehouse real (K=filtro opcional)
 
 gcp-ingest:  ## Fase 1 en Dataproc: crudos de gs://…/raw -> bronze
 	for j in ingest_games ingest_nba_data ingest_sportvu; do $(MAKE) gcp-submit JOB=pipeline.bronze.$$j || exit 1; done
+
+gcp-silver:  ## Fase 2 en Dataproc: bronze -> silver + reporte de calidad
+	for j in silver.games_clean silver.team_game silver.tracking_team_game; do $(MAKE) gcp-submit JOB=pipeline.$$j || exit 1; done
+	$(MAKE) gcp-submit JOB=pipeline.common.quality ARGS=silver
