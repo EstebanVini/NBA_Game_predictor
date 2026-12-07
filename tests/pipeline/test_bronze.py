@@ -67,3 +67,18 @@ def test_ingesta_bronze(lake):
     assert log == {"kaggle_games": 1, "nba_data_pbp": 2, "nba_data_shots": 1, "sportvu": 3}
     ingest_games.main()  # re-ingesta: idempotente, no duplica tabla ni log
     assert read("games").count() == 1 and read("ingestion_log").count() == 5
+
+
+def test_quality_bronze(lake):
+    from pipeline.bronze import ingest_games, ingest_nba_data, ingest_sportvu
+    from pipeline.common import quality
+    import os
+    from pathlib import Path
+    (Path(os.environ["DATA_ROOT"]) / "raw/sportvu_jsonl/0021500002.jsonl").write_text(
+        json.dumps({**EVENT, "gameid": "0021500002", "moments": []}) + "\n")
+    for job in (ingest_games, ingest_nba_data, ingest_sportvu):
+        job.main()
+    q = quality.main()
+    assert q["games"] == q["games_distinct_game_id"] == 1 and q["games_duplicated_game_id"] == 0
+    assert q["tracking_games"] == 1
+    assert list(q["sportvu_files_without_rows"]) == ["0021500002.jsonl"]

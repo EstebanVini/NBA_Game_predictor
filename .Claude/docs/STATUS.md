@@ -12,8 +12,8 @@
 
 ## Siguiente paso exacto
 1. Crudos completos en `gs://elbucketdelaclasedeesteban/nba/raw/` (2026-12-07): nba_data 4.09 GB, sportvu 3.79 GB, kaggle 4.66 GB, sportvu_jsonl 64.43 GB (632 partidos; 4 `.7z` vacíos en origen). `make gcp-smoke` pasa.
-2. En el master (rama `claude/awesome-edison-6oehnd`): `make gcp-ingest` (en curso / pendiente).
-3. Validar encabezado real de Kaggle `csv/game.csv` contra `schemas.GAMES` (el fixture de la prueba lo supone).
+2. `make gcp-ingest` completo (games 65,698 · pbp 16.7 M · shots 6.1 M · tracking 1,447 M filas; bronze 23.06 GB). Falta: `make gcp-submit JOB=pipeline.common.quality` (unicidad de game_id y JSONL sin filas).
+3. (hecho) El encabezado de Kaggle `game.csv` coincide con `schemas.GAMES`.
 4. Reportar filas/tamaños por tabla en `docs/progress.md` → criterios F1 → revisión ponytail → `phases/fase-1.md`.
 
 ## Archivos tocados (tarea en curso)

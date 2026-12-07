@@ -62,6 +62,10 @@ Los lineamientos del curso piden una recomendación de negocio (documento, ≥ 5
 | `bronze/games` | 65,698 | 1 (Kaggle `csv/game.csv`) | 0.02 GB | ~1 min |
 | `bronze/pbp` | 16,699,012 | 58 (29 temporadas × regular/playoffs) | 2.90 GB | ~3 min (pbp + shots) |
 | `bronze/shots` | 6,094,438 | 58 | 1.20 GB | (mismo job) |
-| `bronze/tracking` | en curso | 632 JSONL | 64.43 GB | — |
+| `bronze/tracking` | 1,447,272,436 | 631 de 632 JSONL (uno sin filas, ver reporte de calidad) | 64.43 GB | ~12 min |
 
 El esquema supuesto para Kaggle `game.csv` coincidió con el archivo real (el job castea por nombre y habría fallado si faltara una columna).
+
+Total en disco de `lakehouse/bronze/` (Delta/Parquet comprimido): **23.06 GB**. Crudos procesados: **77.0 GB** (nba_data 4.09 + kaggle 4.66 + JSONL de SportVU 64.43 + `.7z` 3.79). Requisito de ≥ 15 GB cumplido.
+
+Durante `ingest_sportvu`, Google reclamó un worker *spot* (`Lost executor ... Exit status: 143`): Spark reintentó las tareas en otro nodo y el job terminó bien. Delta solo registra archivos de tareas confirmadas, así que no hay duplicados. Riesgo documentado: con workers spot un job largo puede tardar más, pero no corrompe datos.
