@@ -51,7 +51,7 @@
 | nba_data (`shufinskiy/nba_data`) | Play-by-play de stats.nba.com y detalle de cada tiro | CSV por temporada | 4.1 GB (58 archivos) | 1996-97 a 2024-25 | Repositorio público; datos de stats.nba.com, uso no comercial |
 | Kaggle "basketball" (wyattowalsh) | Resultados de partidos | CSV | 0.02 GB | 1946-2023 | Licencia indicada en Kaggle; solo para validar marcadores |
 
-- **Total procesado: 77 GB crudos → 23 GB en bronze (Delta/Parquet).**
+- **Total: 77 GB crudos descargados y procesados** (incluye los `.7z` originales, 3.8 GB, y el dataset completo de Kaggle, 4.7 GB). **68.5 GB** se ingieren con Spark a bronze (según `bronze/ingestion_log`), que ocupa 23 GB en Delta/Parquet.
 - **Privacidad:** son datos públicos de un deporte profesional. No incluyen datos personales sensibles, solo identificadores públicos de jugadores y equipos.
 - **Responsable:** el equipo del proyecto. Las fuentes se descargan con un script reproducible (`pipeline/bronze/download.py`).
 
@@ -92,7 +92,7 @@ Detalle de todo el registro de validaciones: `docs/progress.md`.
 **i. Limitaciones de los datos.**
 - **Tracking solo de 2015-16** (631 partidos, la mitad de una temporada). Los estilos se definen con esa temporada y se extienden a otras épocas con un clasificador basado en play-by-play (85 % de acierto en ofensiva y 90 % en defensa).
 - **Estilos poco separados** (silhouette ≈ 0.2): son tendencias continuas, no grupos nítidos. Por eso se usan probabilidades.
-- **Sesgo de época:** la liga pasó de ~16 % a ~40 % de tiros de tres; en temporadas antiguas casi todos los equipos caen en "media distancia clásica".
+- **Sesgo de época:** la proporción de tiros de tres pasó de 21 % (1996-97) a 42 % (2024-25); en temporadas antiguas casi todos los equipos caen en "media distancia clásica".
 - **Antigüedad:** los datos terminan en 2024-25 (sin actualización diaria).
 - **Sin lesiones ni alineaciones:** el modelo no sabe quién juega cada noche, que es la principal ventaja que le queda a un apostador profesional.
 
@@ -157,7 +157,7 @@ flowchart LR
 ## 5. Resultados y conclusiones
 
 **Hallazgos (gráficas en el notebook anexo):**
-1. **Volumen:** 77 GB procesados; el tracking es ~84 % del volumen. Es la razón de usar Spark en la nube.
+1. **Volumen:** 68.5 GB ingeridos a bronze; el tracking es ~94 % del volumen. Es la razón de usar Spark en la nube.
 2. **Estilos (2015-16):** 4 ofensivos y 4 defensivos (`docs/styles.md`):
    - *Ofensivos:* "Ritmo alto sin media distancia" (ATL, HOU), "Perimetral (triples)" (CLE, DAL), "Media distancia clásica" (SAS, MIN) y "Físico: rebote ofensivo" (OKC, DET).
    - *Defensivos:* "Presión individual" (BOS, IND), "Protege el aro" (SAS), "Concede triples" (HOU, SAC) y "Cierra el perímetro" (MIL, LAL).

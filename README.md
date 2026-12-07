@@ -53,7 +53,7 @@ Prueba con las temporadas **2022-23 a 2024-25**, que el modelo nunca vio. La div
 | [nba_data](https://github.com/shufinskiy/nba_data) | Play-by-play de stats.nba.com y detalle de cada tiro | 4.1 GB CSV | 1996-97 a 2024-25 |
 | [Kaggle "basketball"](https://www.kaggle.com/datasets/wyattowalsh/basketball) | Resultados de partidos (solo para validar marcadores) | 0.02 GB CSV | 1946-2023 |
 
-- **Total: 77 GB crudos** → 23 GB en la capa bronze (Delta/Parquet). 1,447 millones de filas de tracking.
+- **Total: 77 GB crudos** (68.5 GB ingeridos con Spark; el resto son los `.7z` originales y archivos de Kaggle no usados) → 23 GB en la capa bronze (Delta/Parquet). 1,447 millones de filas de tracking.
 - Origen, licencia, formato y privacidad de cada fuente: [`docs/documento.md` §3e](docs/documento.md#3-revisión-y-uso-de-los-datos).
 - Esquema de cada tabla, columna por columna: [`docs/data_dictionary.md`](docs/data_dictionary.md).
 
