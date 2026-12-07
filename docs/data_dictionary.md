@@ -115,3 +115,32 @@ Exactamente 2 filas por partido con `is_valid`. Solo rebotes de jugador (como el
 | `avg_speed` | double | Velocidad media de sus jugadores en cancha (pies/s), momentos deduplicados |
 | `avg_closest_def_dist_on_shots` | double | Distancia media (pies) del defensor más cercano cuando el equipo lanza |
 | `opp_avg_closest_def_dist` | double | Ídem cuando lanza el rival: qué tan encima defiende el equipo |
+
+### `silver/team_style` — equipo × partido (partición `season`)
+Estilo de juego del equipo en ese partido según el clasificador PBP→estilo (Fase 3). Describe el **mismo** partido: en gold solo como promedio de partidos anteriores. `K` = número de estilos elegido por silhouette (ver `silver/style_catalog`).
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `game_id` | string | Partido |
+| `team_id` | bigint | Equipo |
+| `season` | string | Temporada |
+| `game_date` | date | Fecha |
+| `off_style_<i>_prob` | double | Probabilidad del estilo ofensivo `i` (0 … K−1); suman 1 |
+| `off_style_label` | string | Estilo ofensivo más probable (nombre de `style_catalog`) |
+| `def_style_<i>_prob` | double | Ídem estilo defensivo |
+| `def_style_label` | string | Estilo defensivo más probable |
+
+Sin probabilidades (null) cuando falta alguna métrica PBP del partido (p. ej. sin tiros en `bronze/shots`).
+
+### `silver/style_catalog` — estilo (uno por cluster y lado)
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `side` | string | `off` o `def` |
+| `style` | int | Índice `i` del estilo |
+| `label` | string | Nombre automático: las 2 métricas del centroide más alejadas del promedio |
+| `team_games` | bigint | Equipo-partidos de 2015-16 en el cluster |
+| `examples` | array<string> | 3 equipos con más partidos en el cluster |
+| `center_z` | map<string,double> | Centroide en desviaciones estándar por métrica |
+| `silhouette` | double | Silhouette del k elegido |
+| `cv_accuracy` | double | Accuracy (CV 5 pliegues) del clasificador solo-PBP |

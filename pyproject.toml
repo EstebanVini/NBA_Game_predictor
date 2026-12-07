@@ -9,6 +9,8 @@ dependencies = [
     "pytest",
     "chispa",
     "py7zr",
+    "numpy",  # pyspark.ml
+    "pandas",  # pyspark.ml.functions
 ]
 
 [tool.pytest.ini_options]
