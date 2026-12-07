@@ -8,7 +8,7 @@
 
 ## 0. Instrucciones para el agente
 
-1. **Orden de trabajo:** Fase 0 → Fase 7. Cada fase tiene tareas (`- [ ]`) y criterios de aceptación. Marca las tareas como `- [x]` en este archivo al terminarlas.
+1. **Orden de trabajo:** Fase 0 → Fase 8 (la Fase 6 quedó fuera de alcance, ver §8). Cada fase tiene tareas (`- [ ]`) y criterios de aceptación. Marca las tareas como `- [x]` en este archivo al terminarlas.
 2. **Antes de cada fase:** lee la sección completa de la fase, revisa qué existe ya en el repo y confirma que la fase anterior cumple sus criterios.
 3. **Después de cada fase:** corre las pruebas (`make test`) y los checks de calidad de datos; reporta los números (filas, tamaño en disco, métricas) en `docs/progress.md`.
 4. **Reglas que nunca se rompen** (ver §3): sin fuga de datos, `TEAM_ID` numérico como llave, Spark nunca en la ruta de consulta de la API.
@@ -20,18 +20,27 @@
 
 ## 1. Objetivo del proyecto
 
-Construir un sistema que **prediga la probabilidad de victoria de cada equipo** en cualquier enfrentamiento de la NBA, usando **perfiles de estilo ofensivo y defensivo** calculados a partir de datos históricos masivos (≥ 15 GB) procesados con **Apache Spark (PySpark)**, y exponer las predicciones a través de una **API REST en FastAPI** que se mantiene actualizada diariamente con los partidos nuevos.
+Construir un sistema que **prediga la probabilidad de victoria de cada equipo** en cualquier enfrentamiento de la NBA, usando **perfiles de estilo ofensivo y defensivo** calculados a partir de datos históricos masivos (≥ 15 GB) procesados con **Apache Spark (PySpark)**, y consultar las predicciones desde una **interfaz web sencilla sobre una API FastAPI**.
 
-Contexto: proyecto final de la clase de **Análisis de Datos Masivos**. El uso de Spark es obligatorio y el dataset procesado debe pesar al menos 15 GB.
+Contexto: proyecto final de la clase de **Análisis de Datos Masivos**. El uso de Spark es obligatorio y el dataset procesado debe pesar al menos 15 GB. Los lineamientos piden una recomendación de negocio sustentada (documento de 5 secciones, ≥ 5 gráficas, diagrama de arquitectura, costo vs. beneficio, notebook ejecutable y presentación de 15 min); un pipeline productivo e infraestructura permanente están **fuera de alcance**.
+
+**Caso de negocio (hipotético):** una casa de apuestas (casino) pierde dinero porque fija momios con probabilidades de fuentes oficiales/públicas que no son precisas.
+- **¿Qué?** Calcular probabilidades de victoria propias, más precisas que la referencia pública.
+- **¿Para qué?** Fijar momios y límites de apuesta con menor riesgo de pérdida.
+- **¿Cómo?** Lakehouse en Google Cloud (GCS + Dataproc/Spark), modelo sencillo y una app web de consulta.
+- **¿A quién beneficia?** Al área de trading/riesgo del casino, que consulta la app antes de publicar momios.
+
+La "referencia actual" se representa con el modelo Elo (probabilidad pública típica); no se usan momios reales del mercado.
 
 ### 1.1 Entregables
 
 - Pipeline de datos en PySpark con arquitectura medallion (bronze → silver → gold) sobre Delta Lake.
 - Perfiles de estilo por equipo: clusters definidos con tracking SportVU 2015-16 y aplicados al play-by-play de 1996 a la fecha.
 - Modelo de predicción en formato simétrico (equipo A vs equipo B, `is_home` como variable).
-- Extractor incremental asíncrono que agrega los partidos de cada día.
-- API REST en FastAPI con predicción, explicación de factores (SHAP) y consulta de perfiles.
-- Reporte final con evaluación contra modelos base.
+- API FastAPI + una página web que, dados dos equipos y quién es local, muestra la probabilidad, el momio justo y los factores principales (SHAP).
+- Notebook anexo ejecutable por otra persona (sobre una muestra, explicando cómo escala) con ≥ 5 gráficas de mensaje claro.
+- Simulación del caso de negocio: pérdida esperada del casino al fijar momios con Elo vs. con el modelo.
+- Documento (formato de 5 secciones de los lineamientos) y presentación de 15 min.
 
 ### 1.2 Criterios de éxito
 
@@ -40,8 +49,7 @@ Contexto: proyecto final de la clase de **Análisis de Datos Masivos**. El uso d
 | Accuracy en temporadas de prueba (2023-2025) | "Siempre gana el local": ~58–60 % | ≥ 66 % |
 | Log loss | Modelo solo con Elo | Menor que el modelo Elo |
 | Aporte de variables de estilo | Modelo sin variables de estilo | Mejora medible en la ablación (o conclusión documentada si no mejora) |
-| Latencia de `POST /api/v1/predict` | — | < 200 ms (p95) |
-| Frescura de datos | — | Partidos de ayer disponibles antes de las 10:00 (America/Mexico_City) |
+| Beneficio simulado | Momios fijados con Elo | Menor pérdida esperada del casino con momios del modelo (temporadas de prueba) |
 | Tamaño del dataset procesado | — | ≥ 15 GB (medido y documentado) |
 
 ---
@@ -50,20 +58,19 @@ Contexto: proyecto final de la clase de **Análisis de Datos Masivos**. El uso d
 
 ```mermaid
 flowchart TD
-    D[Dumps históricos<br/>Kaggle, nba_data, SportVU] -->|carga única| B
-    E[Extractor async diario<br/>nba_api → data/landing/] -->|MERGE diario por GAME_ID| B
-    subgraph L[Lakehouse Delta · jobs de PySpark]
+    D[Dumps históricos<br/>Kaggle, nba_data, SportVU] -->|carga única al bucket| B
+    subgraph L[Lakehouse Delta en GCS · jobs de PySpark en Dataproc]
         B[Bronze<br/>datos crudos] --> S[Silver<br/>equipo-partido y estilos]
         S --> G[Gold<br/>variables previas y duelos]
     end
-    G -->|gold/matchups| T[Entrenamiento<br/>MLlib / LightGBM · MLflow]
+    G -->|gold/matchups| T[Entrenamiento<br/>MLlib / LightGBM]
     G -->|gold/latest_team_features| C[Caché de variables<br/>último perfil por equipo]
     T -->|modelo versionado| A[API FastAPI<br/>sin Spark en la ruta de consulta]
     C -->|variables actuales| A
-    A -->|probabilidad + factores| U[Cliente]
+    A -->|probabilidad + momio + factores| U[Página web<br/>área de trading del casino]
 ```
 
-**Principio clave:** Spark hace todo el trabajo pesado en lotes (carga histórica una vez + `MERGE` diario). La API solo lee dos artefactos ya listos: el modelo versionado y el caché `latest_team_features`. La API **nunca** crea una `SparkSession`.
+**Principio clave:** Spark hace todo el trabajo pesado en lotes (carga histórica una sola vez; datos congelados al final de 2024-25). La API solo lee dos artefactos ya listos: el modelo versionado y el caché `latest_team_features`. La API **nunca** crea una `SparkSession`.
 
 ---
 
@@ -86,7 +93,7 @@ flowchart TD
 
 ### 3.3 API
 - La API no importa `pyspark`.
-- Lee el modelo desde `data/models/<version>/` y las variables desde `data/lakehouse/gold/latest_team_features` (exportado a Parquet) al iniciar.
+- Lee el modelo desde `data/models/<version>/` y las variables desde `latest_team_features.parquet` al iniciar (ambos se copian del bucket a `data/` local para la demo).
 
 ### 3.4 Calidad de datos
 - Después de cada join, verificar conteos. `gold/matchups` debe tener exactamente `2 × count(games)` filas para los partidos válidos.
@@ -102,7 +109,6 @@ flowchart TD
 | SportVU + PBP (Hugging Face) | https://huggingface.co/datasets/dcayton/nba_tracking_data_15_16 | Mismo tracking unido con play-by-play | 2015-16 | Referencia para alinear tracking con eventos (el loader usa un script; preferir el repo original) |
 | Play-by-play y tiros | https://github.com/shufinskiy/nba_data | Play-by-play (stats.nba.com, data.nba.com, pbpstats.com) y shot details. Enlaces de descarga por temporada en el README | 1996-97 a 2024-25 | Variables de estilo para todas las temporadas |
 | NBA Database (Kaggle) | https://www.kaggle.com/datasets/wyattowalsh/basketball | SQLite/CSV: tabla `game` con puntos local/visitante y ganador, `team`, `player`, etc. | Histórico | Etiquetas y catálogo de equipos |
-| nba_api | https://github.com/swar/nba_api | Cliente Python de stats.nba.com (`LeagueGameLog`, `LeagueGameFinder`, `PlayByPlayV3`, `ScoreboardV2`) | Al día | Extracción incremental diaria |
 
 ### 4.1 Estructura del JSON de SportVU (por partido)
 
@@ -134,16 +140,14 @@ Cancha: 94 × 50 pies. Los eventos se traslapan entre sí: **deduplicar momentos
 | Capa | Herramienta | Versión sugerida |
 |---|---|---|
 | Lenguaje | Python | 3.11 |
-| Procesamiento | PySpark, Spark Structured Streaming | 3.5.x |
+| Nube | Google Cloud: Cloud Storage (lakehouse) + Dataproc 2.2 (clúster efímero por sesión) | — |
+| Procesamiento | PySpark | 3.5.x |
 | Almacenamiento | Delta Lake (`delta-spark`) | 3.2.x (compatible con Spark 3.5) |
 | Modelo | Spark MLlib, LightGBM, scikit-learn, SHAP | — |
-| Experimentos | MLflow | — |
-| Extracción | `asyncio`, `httpx`, `nba_api`, `tenacity` | — |
-| Orquestación | cron (mínimo) o Apache Airflow (opcional) | — |
-| API | FastAPI, Pydantic v2, Uvicorn | — |
-| Pruebas | `pytest`, `pytest-asyncio`, `httpx` (cliente de pruebas), `chispa` (asserts de DataFrames) | — |
-| Contenedores | Docker, `docker compose` | — |
-| Despliegue | Homelab Proxmox (IP residencial; stats.nba.com suele bloquear IPs de nube) | — |
+| Notebook y gráficas | Jupyter, matplotlib | — |
+| API y web | FastAPI, Pydantic v2, Uvicorn; una página HTML + JS sin framework | — |
+| Pruebas | `pytest`, `httpx` (cliente de pruebas), `chispa` (asserts de DataFrames) | — |
+| Contenedores | Docker, `docker compose` (pruebas locales y la API de la demo) | — |
 
 ---
 
@@ -153,9 +157,9 @@ Cancha: 94 × 50 pies. Los eventos se traslapan entre sí: **deduplicar momentos
 nba-predictor/
 ├── PLAN.md                      # este archivo
 ├── README.md
-├── Makefile                     # atajos: setup, ingest, silver, gold, train, api, test
+├── Makefile                     # atajos: test, gcp-submit, gcp-ingest, silver, gold, train, api
 ├── pyproject.toml
-├── docker-compose.yml           # spark-master, spark-worker x2, api, mlflow, (airflow opcional)
+├── docker-compose.yml           # spark-master, spark-worker x2 (pruebas locales), api
 ├── .gitignore                   # incluye data/
 ├── conf/
 │   ├── settings.yaml            # rutas, temporadas, splits, tamaños de ventana
@@ -168,8 +172,8 @@ nba-predictor/
 │   │   └── quality.py           # checks de conteo, nulos, unicidad
 │   ├── bronze/
 │   │   ├── ingest_games.py
-│   │   ├── ingest_pbp.py
-│   │   ├── ingest_shots.py
+│   │   ├── ingest_nba_data.py     # pbp y shots (mismo formato de origen)
+│   │   ├── ingestion_log.py       # escritura bronze + registro filas/bytes
 │   │   ├── preprocess_sportvu.py  # .7z → JSON Lines (Python, sin Spark)
 │   │   └── ingest_sportvu.py
 │   ├── silver/
@@ -182,49 +186,33 @@ nba-predictor/
 │   │   ├── features.py
 │   │   ├── matchups.py
 │   │   └── latest_team_features.py
-│   └── incremental/
-│       └── merge_daily.py       # MERGE de landing/ a bronze/silver + recalculo de gold
-├── extractor/
-│   ├── client.py                # httpx async + rate limit + retries + headers
-│   ├── daily.py                 # partidos de ayer → data/landing/YYYY-MM-DD/
-│   └── backfill.py              # rango de fechas (temporada completa)
+│   └── gcp.py                   # entrada de jobs en Dataproc (make gcp-submit)
 ├── ml/
 │   ├── baselines.py             # home, elo, logistic regression
 │   ├── train.py                 # modelo principal + evaluación temporal
 │   ├── ablation.py              # con/sin variables de estilo
 │   ├── calibrate.py
 │   ├── explain.py               # SHAP
+│   ├── business_case.py         # simulación de pérdida del casino: momios Elo vs. modelo
 │   └── export.py                # empaqueta modelo + metadata en data/models/<version>/
 ├── api/
-│   ├── main.py                  # app FastAPI, lifespan carga modelo y caché
-│   ├── config.py
-│   ├── schemas.py               # modelos Pydantic
-│   ├── routers/
-│   │   ├── predict.py
-│   │   ├── teams.py
-│   │   ├── games.py
-│   │   ├── model.py
-│   │   └── admin.py
-│   ├── services/
-│   │   ├── predictor.py
-│   │   ├── feature_cache.py
-│   │   └── explainer.py
+│   ├── main.py                  # FastAPI: lifespan carga modelo y caché; endpoints de §9
+│   ├── static/index.html        # página de consulta (selectores, probabilidad, momio, factores)
 │   └── Dockerfile
-├── dags/                        # DAGs de Airflow o crontab
-├── notebooks/                   # exploración y figuras del reporte
+├── notebooks/
+│   └── proyecto.ipynb           # notebook anexo (R8): ETL sobre muestra + ≥ 5 gráficas
 ├── docs/
 │   ├── progress.md              # bitácora de avances y números por fase
+│   ├── documento.md             # documento final (formato de 5 secciones)
 │   ├── data_dictionary.md       # columnas de cada tabla
 │   └── styles.md                # catálogo de estilos con ejemplos
 ├── tests/
 │   ├── pipeline/
-│   ├── extractor/
 │   ├── ml/
 │   ├── api/
 │   └── test_no_leakage.py
-└── data/                        # fuera de git
+└── data/                        # fuera de git (en la nube: gs://elbucketdelaclasedeesteban/nba/)
     ├── raw/                     # descargas originales
-    ├── landing/                 # JSON diarios del extractor
     ├── lakehouse/
     │   ├── bronze/
     │   ├── silver/
@@ -302,7 +290,7 @@ Cruzan una dimensión ofensiva de A con la defensiva correspondiente de B:
 **Tareas**
 - [x] Descargar fuentes completas a `data/raw/` (scripts reproducibles en `pipeline/bronze/`).
 - [x] `ingest_games.py`: tabla `game` de Kaggle → `bronze/games` con esquema explícito.
-- [x] `ingest_pbp.py` e `ingest_shots.py`: CSV por temporada → `bronze/pbp`, `bronze/shots`, particionado por `season`.
+- [x] `ingest_nba_data.py` (antes `ingest_pbp.py` + `ingest_shots.py`): CSV por temporada → `bronze/pbp`, `bronze/shots`, particionado por `season`.
 - [x] `preprocess_sportvu.py` (Python puro, paralelo con `multiprocessing`): `.7z` → JSON Lines (un evento por línea). Evita leer JSON gigantes con `multiLine=True`, que no se puede paralelizar dentro de un archivo.
 - [x] `ingest_sportvu.py`: JSON Lines → `explode(moments)` → `explode(positions)` → `bronze/tracking`, particionado por `game_id`.
 - [x] Registrar en `bronze/ingestion_log` filas y bytes por archivo.
@@ -310,7 +298,7 @@ Cruzan una dimensión ofensiva de A con la defensiva correspondiente de B:
 **Criterios de aceptación**
 - Todas las tablas bronze existen y se pueden leer.
 - `docs/progress.md` reporta filas y tamaño en disco por tabla, y el tamaño total de datos crudos procesados (≥ 15 GB).
-- `bronze/games`: `game_id` único.
+- `bronze/games`: `game_id` único. → Kaggle trae 56 duplicados (All-Star con dos etiquetas); bronze conserva lo crudo y la unicidad se exige en `silver/games` (Fase 2).
 
 ---
 
@@ -370,7 +358,8 @@ Cruzan una dimensión ofensiva de A con la defensiva correspondiente de B:
 - [ ] `calibrate.py`: calibración isotónica o Platt con el set de validación; reportar ECE.
 - [ ] `ablation.py`: mismo modelo con y sin variables `*_style_*` y `x_*`.
 - [ ] `explain.py`: SHAP global (importancia) y por predicción.
-- [ ] Registrar todos los experimentos en MLflow (parámetros, métricas, artefactos).
+- [ ] Registrar los experimentos (parámetros y métricas) en una tabla de `docs/progress.md`.
+- [ ] `business_case.py`: en las temporadas de prueba, el casino publica momios justos con margen (vig) a partir de Elo; un apostador apuesta cuando el modelo le da ventaja. Medir la pérdida del casino y repetir con momios del modelo. Es la gráfica central del caso de negocio.
 - [ ] `export.py`: `data/models/<version>/` con `model.*`, `feature_list.json`, `metadata.json` (versión, fecha, métricas de prueba, temporadas de entrenamiento).
 
 **Métricas a reportar (en prueba 2022-23 a 2024-25):** accuracy, log loss, Brier score, ROC AUC, ECE, y una tabla comparativa contra los tres baselines.
@@ -381,60 +370,54 @@ Cruzan una dimensión ofensiva de A con la defensiva correspondiente de B:
 
 ---
 
-### Fase 6 — Extracción incremental
+### Fase 6 — Extracción incremental — **FUERA DE ALCANCE**
 
-**Tareas**
-- [ ] `extractor/client.py`:
-  - `httpx.AsyncClient` con headers de navegador (`User-Agent`, `Referer: https://www.nba.com/`, `Origin`, `Accept`).
-  - `asyncio.Semaphore(3)` + pausa aleatoria de 0.6–1.5 s entre peticiones.
-  - Reintentos con backoff exponencial (`tenacity`) ante 429, 5xx y timeouts; timeout de 30 s.
-  - Respaldo: endpoints JSON del CDN de datos en vivo de la NBA si stats.nba.com no responde.
-- [ ] `extractor/daily.py`: obtener los `game_id` de ayer (`LeagueGameLog` o `ScoreboardV2`), descargar box score y `PlayByPlayV3` de cada uno → `data/landing/YYYY-MM-DD/<game_id>_*.json`. Idempotente: no descargar lo que ya existe.
-- [ ] `extractor/backfill.py`: mismo flujo para un rango de fechas.
-- [ ] `pipeline/incremental/merge_daily.py`: leer `landing/` del día, normalizar al esquema de bronze, `MERGE INTO` por `game_id` en bronze y silver, recalcular `gold/team_features` solo para los equipos que jugaron, regenerar `latest_team_features`.
-- [ ] (Opcional, valor académico) versión con Spark Structured Streaming: `readStream` sobre `data/landing/` con `trigger(availableNow=True)`.
-- [ ] Programación: cron diario a las 06:00 America/Mexico_City (`extractor/daily.py` → `merge_daily.py` → `POST /admin/reload`). Opcional: DAG de Airflow equivalente en `dags/`.
-- [ ] Reentrenamiento semanal: entrena, compara contra el modelo en producción en validación y promueve solo si mejora.
-
-**Criterios de aceptación**
-- Correr `daily.py` dos veces seguidas no duplica filas (idempotencia).
-- Tras el job diario, `GET /api/v1/health` reporta `features_as_of` = fecha del último partido jugado.
+Recortada por los lineamientos del proyecto (sin pipeline productivo ni infraestructura permanente). Los datos se congelan al final de 2024-25. Queda como **siguiente paso** en el documento: extractor diario de stats.nba.com (requiere IP residencial), `MERGE` incremental en Delta, orquestación con cron/Airflow y reentrenamiento periódico.
 
 ---
 
-### Fase 7 — API FastAPI
+### Fase 7 — API y página web (demo local)
 
 **Tareas**
-- [ ] `api/main.py` con `lifespan`: carga modelo, `feature_list.json`, explicador SHAP y `latest_team_features.parquet` en memoria.
-- [ ] Endpoints de §9 con esquemas Pydantic v2.
-- [ ] Manejo de errores: 404 equipo inexistente, 422 fecha inválida o anterior a los datos disponibles, 503 si el modelo no está cargado.
-- [ ] `/admin/reload` protegido con header `X-API-Key` (valor desde variable de entorno).
-- [ ] Pruebas en `tests/api/` con el `TestClient` de FastAPI: casos felices, errores, y que `p_a + p_b == 1`.
-- [ ] `api/Dockerfile` (imagen slim, sin Java ni Spark).
-- [ ] Prueba de carga simple (ej. `locust` o `hey`) para medir p95.
+- [ ] `api/main.py` con `lifespan`: carga modelo, `feature_list.json`, explicador SHAP y `latest_team_features.parquet` en memoria. Endpoints de §9 con esquemas Pydantic v2.
+- [ ] Manejo de errores: 404 equipo inexistente, 422 `team_a == team_b`, 503 si el modelo no está cargado.
+- [ ] `api/static/index.html`: dos selectores de equipo, local/visitante/neutral; muestra probabilidad de cada equipo, momio justo (decimal y americano) y los 3 factores principales. Servida por la misma API en `/`.
+- [ ] Pruebas en `tests/api/` con el `TestClient`: caso feliz, errores, y que `p_a + p_b == 1`.
+- [ ] `api/Dockerfile` (imagen slim, sin Java ni Spark); `make api` la levanta en `http://localhost:8000`.
 
 **Criterios de aceptación**
-- `/docs` (Swagger) muestra todos los endpoints con ejemplos.
-- p95 de `/predict` < 200 ms.
+- La página responde una predicción completa en la demo.
 - `api/` no importa `pyspark` (verificar con `grep -r pyspark api/` → sin resultados).
+
+---
+
+### Fase 8 — Entregables académicos
+
+**Tareas**
+- [ ] `notebooks/proyecto.ipynb`: ETL sobre una muestra (bronze → silver → gold), con salidas visibles y una celda que explica cómo escala a los ~65 GB en Dataproc. Ejecutable por otra persona.
+- [ ] ≥ 5 gráficas con título que diga la conclusión, p. ej.: volumen por fuente; estilos de juego (centroides); evolución del estilo de la liga 1996-2025; calibración modelo vs. Elo; pérdida simulada del casino Elo vs. modelo.
+- [ ] Diagrama de arquitectura (fuentes, ingesta, almacenamiento, procesamiento, consumo) con alternativas descartadas: Docker local (sin disco), Dataproc Serverless (mínimo de DCU), BigQuery.
+- [ ] Costo real de GCP (de la facturación) vs. beneficio simulado; riesgos y gobierno del dato (datos públicos sin datos personales, licencias de cada fuente).
+- [ ] `docs/documento.md` con las 5 secciones de los lineamientos y presentación de 15 min.
+
+**Criterios de aceptación**
+- La lista de verificación de los lineamientos (§8 del enunciado) está completa.
 
 ---
 
 ## 9. Especificación de la API
 
-Prefijo: `/api/v1`. Solo lectura salvo `/admin/*`.
+Prefijo: `/api/v1`. Solo lectura.
 
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/predict` | Probabilidad de victoria de un enfrentamiento + factores principales |
 | POST | `/predict/batch` | Lista de enfrentamientos (máx. 50) |
-| GET | `/games/upcoming?date=YYYY-MM-DD` | Partidos programados de una fecha con su predicción |
-| GET | `/teams` | Catálogo de equipos activos |
-| GET | `/teams/{team_id}/profile` | Estilo ofensivo/defensivo actual, Elo y variables recientes |
-| GET | `/teams/{team_id}/history?season=2024-25` | Evolución del estilo y Elo en una temporada |
-| GET | `/model/info` | Versión, fecha de entrenamiento, métricas de prueba |
+| GET | `/teams` | Catálogo de equipos activos (para los selectores de la página) |
 | GET | `/health` | Estado, versión del modelo, `features_as_of` |
-| POST | `/admin/reload` | Recarga modelo y caché (requiere `X-API-Key`) |
+| GET | `/` (sin prefijo) | Página web de consulta |
+
+Recortados (siguientes pasos): `/predict/batch`, `/games/upcoming`, `/teams/{id}/profile`, `/teams/{id}/history`, `/model/info`, `/admin/reload`.
 
 ### 9.1 `POST /api/v1/predict`
 
@@ -468,7 +451,7 @@ Prefijo: `/api/v1`. Solo lectura salvo `/admin/*`.
   "model_version": "v1.0.0"
 }
 ```
-- `top_factors`: los 5 valores SHAP de mayor magnitud. `description` viene de un diccionario legible en `api/services/explainer.py`.
+- `top_factors`: los 3 valores SHAP de mayor magnitud. La respuesta también incluye `fair_odds` (decimal y americano) por equipo, calculado como `1 / p`. `description` viene de un diccionario legible en `api/services/explainer.py`.
 
 ### 9.2 Esquemas Pydantic (referencia)
 
@@ -511,7 +494,8 @@ class PredictResponse(BaseModel):
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
 | Fuga de datos | Precisión falsamente alta | §3.1 + `test_no_leakage.py` |
-| stats.nba.com bloquea o limita | Sin datos nuevos | Semáforo de 3, pausas, backoff, headers, IP residencial, respaldo CDN |
+| Costo de GCP > 5 USD | Sin presupuesto | Clúster efímero (`--max-idle`, `--max-age`), workers spot, procesar una sola vez y reutilizar el lakehouse en GCS; borrar bucket al final |
+| Datos congelados en 2024-25 | Predicciones no reflejan la temporada actual | Declararlo como limitación; extracción incremental como siguiente paso |
 | SportVU descomprimido < 15 GB (**plan B**) | No se cumple el requisito | Medir en Fase 0. Si falta: sumar todo el play-by-play + shots + tablas intermedias; o agregar comentarios de r/nba (dumps de Pushshift en Academic Torrents) como fuente extra |
 | JSON de SportVU muy grande por archivo | Executors sin memoria | Preprocesar a JSON Lines (Fase 1) |
 | Estilos 2015-16 no generalizan | Perfiles poco confiables en otras épocas | Validar el clasificador por época; incluir la entropía de las probabilidades de estilo como variable |
@@ -529,12 +513,12 @@ class PredictResponse(BaseModel):
 | S2 | F1 Ingesta, inicio F2 |
 | S3 | F2 Silver, inicio F3 |
 | S4 | F3 Estilos, inicio F4 |
-| S5 | F4 Gold, inicio F5 y F6 |
-| S6 | F5 Modelo (**gate al final: ¿supera a Elo?**), F6, inicio F7 |
-| S7 | F6 Incremental, F7 API |
-| S8 | Reporte y demo |
+| S5 | F4 Gold, inicio F5 |
+| S6 | F5 Modelo (**gate al final: ¿supera a Elo?**), inicio F7 |
+| S7 | F7 API y página, F8 notebook y gráficas |
+| S8 | F8 documento y presentación (ensayo ≤ 15 min) |
 
-Las fases se traslapan porque cada una puede empezar con una muestra (25 o 100 partidos) mientras la anterior termina con los datos completos. Si el modelo no supera a Elo al final de S6, S7 se dedica a variables y la API sale con el mejor modelo disponible.
+Las fases se traslapan porque cada una puede empezar con una muestra (25 o 100 partidos) mientras la anterior termina con los datos completos. Si el modelo no supera a Elo al final de S6, se documenta como hallazgo y la app sale con el mejor modelo disponible.
 
 **Pendiente:** fecha de entrega real del proyecto, para convertir las semanas en fechas.
 
@@ -545,19 +529,18 @@ Las fases se traslapan porque cada una puede empezar con una muestra (25 o 100 p
 ```makefile
 setup:        ## instala dependencias y levanta contenedores
 smoke:        ## job de prueba Spark + Delta
-ingest:       ## Fase 1 completa
+gcp-ingest:   ## Fase 1 completa (Dataproc)
 silver:       ## Fase 2
 styles:       ## Fase 3
 gold:         ## Fase 4
 train:        ## Fase 5 (baselines + modelo + ablación + export)
-daily:        ## extractor diario + merge_daily
-api:          ## levanta la API en http://localhost:8000
-test:         ## pytest completo
+api:          ## levanta la API y la página en http://localhost:8000
+test:         ## pytest sin datos reales (Docker)
+gcp-submit:   ## JOB=pipeline.x [ARGS=...] en Dataproc, DATA_ROOT=gs://…/nba
+gcp-smoke:    ## job de prueba Spark + Delta sobre GCS
 ```
 
-Ejemplo de ejecución de un job:
+Ejemplo de ejecución de un job en la nube (detalle en `docs/progress.md` "Despliegue en Dataproc"):
 ```bash
-docker compose exec spark-master spark-submit \
-  --packages io.delta:delta-spark_2.12:3.2.0 \
-  /opt/project/pipeline/silver/team_game.py
+make gcp-submit JOB=pipeline.silver.team_game
 ```

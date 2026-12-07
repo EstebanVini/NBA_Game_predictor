@@ -4,50 +4,43 @@
 
 ## Actual
 - **Fase:** 2 — Silver
-- **Tarea:** 2.4 tracking_team_game corriendo en contenedor `spark-run` (su shell lo mató Claude Code por poca RAM del host; el contenedor siguió). 2.1, 2.2, 2.3 completas.
-- **Estado:** en curso
+- **Tarea:** 2.1–2.5 completas en Dataproc; reporte `phases/fase-2.md`.
+- **Estado:** esperando aprobación del usuario
 
 ## Último paso terminado
-- bronze/games completado con stats.nba.com LeagueGameLog (`download.py nba_gamelog`, 58 JSON) → 36 667 partidos 1996-97..2024-25 RS+PO.
-- silver/games + data_quality_issues: 25 inválidos (0.07 %): 21 score_mismatch, 4 no_pbp; 5 not_in_games (2024-25).
-- silver/team_game: 73 334 filas = 2 × 36 667 (209 s).
-- Disco lleno por spill de Spark en capas de contenedor → borrado `data/raw/sportvu_jsonl` (61 GB, regenerable; autorizado por el usuario), Docker Desktop reiniciado, `SPARK_LOCAL_DIRS=/data/spark-tmp`.
+2026-12-07: Fase 1 aprobada (tag `fase-1` local; el proxy de la sesión no deja subir tags). Fase 2: `pipeline/silver/{pbp,games_clean,team_game,tracking_team_game}.py`, `quality.silver()`, `docs/data_dictionary.md`, `make gcp-silver`. 10 pruebas pasan. Validación local en `docs/progress.md` (Fase 2).
+2026-12-07: 1ª corrida en Dataproc: team_game 78,072 filas (4,950 de más, 1,080 off_rtg nulo). Causa: en 1996-2002 parte de los eventos de Charlotte trae el team_id 1610612740 (tercer equipo en el partido). Arreglo: `pbp.on_game_teams` reasigna al local/visitante por lado de la descripción (games_clean y team_game). Re-corrido: team_game 73,122 = 2 × 36,561 válidos, 0 off_rtg nulos, inválidos 0.29 %. `games_clean` se atoró por memoria del driver (broadcast automático) → desactivado en `spark_session.py`.
 
 ## Siguiente paso exacto
-1. Ver si terminó tracking_team_game: `docker ps` (contenedor spark-run) y `ls data/lakehouse/silver/tracking_team_game/_delta_log`. Si no hay commit Delta, relanzar SOLO con permiso del usuario (`docker compose run --rm spark python -m pipeline.silver.tracking_team_game`).
-2. Verificar resolución de `game_clock` en un partido (el agente dijo ~1 s; sospecho que solo con reloj detenido) y corregir el comentario ponytail de `dedupe`.
-3. `rm -rf data/spark-tmp/*` sin jobs corriendo. `make test`, `make test-data` (team_game 2 filas/partido, diccionario).
-4. 2.5 `docs/data_dictionary.md`, % inválidos en progress.md, revisión ponytail (`git diff fase-1..HEAD`), `phases/fase-2.md`, tag.
+1. Esperar aprobación de Fase 2 → `git tag fase-2` → Fase 3 (estilos, `pipeline/silver/team_style.py`).
 
 ## Archivos tocados (tarea en curso)
-- pipeline/silver/tracking_team_game.py, tests/pipeline/test_tracking_team_game.py (sin commit, del agente data-engineer)
+- pipeline/silver/*.py, pipeline/common/quality.py, tests/pipeline/test_silver.py, docs/data_dictionary.md, Makefile (`gcp-silver`).
 
 ## Pruebas
 | Prueba | Estado | Comando |
 |---|---|---|
-| tests/pipeline/test_spark_session.py (2) | pasan | `make test` |
-| smoke CSV→Delta en clúster | pasa | `make smoke` |
-| tests/pipeline/test_preprocess_sportvu.py (1) | pasa | `make test` |
-| tests/pipeline/test_download.py (1) | pasa | `make test` |
-| tests/pipeline/test_bronze.py (2 unit) | pasan | `make test` |
-| tests/pipeline/test_ingest_sportvu.py (1) | pasa | `make test` |
-| test_bronze_tables_readable, test_games_game_id_unique | pasan | `make test-data K=bronze` |
-| tests/pipeline/test_silver.py (3 unit) | pasan | `make test` |
-| test_tracking_team_game (1) | pasa (aislada) | `make test` |
+| tests/pipeline (10) | pasan | `make test` (o venv py3.11 + JARs de Delta) |
+| smoke en Dataproc (YARN + GCS + Delta 3.2.1) | pasa (2026-12-07) | `make gcp-smoke` |
+| ingest_nba_data sobre 2015-16 real | pasa | manual, ver arriba |
+| tests/pipeline/test_silver.py (2) | pasan | `make test` |
+| silver sobre 2015-16 real (local) | métricas = oficiales | manual, ver progress.md |
 
 ## Decisiones
+- Alcance 2026-12-01: sin extracción diaria ni infra permanente; app = FastAPI + una página HTML local; notebook + 5 gráficas + documento + presentación (F8). Caso de negocio: casino; referencia actual = Elo (sin momios reales).
+- Bronze: CSV leídos como texto y casteo por nombre (`schemas.typed`); columna `source_file` para linaje; sin repartition al escribir.
+
+- Spark pesado corre en Dataproc (GCP, ≤ 5 USD), lakehouse en `gs://elbucketdelaclasedeesteban/nba`; Docker local solo para pruebas. Detalle en `docs/progress.md` "Despliegue en Dataproc".
 - Docker VM: 23 GB / 12 CPU. preprocess_sportvu ~1 GB RSS por proceso; usar 4 mientras corre Spark.
 - Revisión de fase con la skill `ponytail:ponytail-review` sobre `git diff fase-<N-1>..HEAD` (ponytail no es subagente). Para F1: `git diff fase-0..HEAD`.
 - Docs de seguimiento en `.Claude/docs/` (C mayúscula). Docs del proyecto en `docs/`.
 - Todo Spark/pytest corre en Docker (`nba-spark`: Python 3.11 + Java 17, base bookworm); el host tiene Python 3.14 / Java 25.
 - En el contenedor `spark`, `SPARK_MASTER_URL` apunta al clúster: pruebas con `tmp_path` usan `local[*]`; los jobs reales escriben en `/data` (compartido).
-- MLflow con backend sqlite `data/mlflow.db`, artefactos en `data/mlflow/`.
 - SportVU ≈ 64.8 GB descomprimido → no hace falta el plan B.
 - Cada fase termina con `git tag fase-N`.
 
 ## Problemas abiertos
-- Host 30 GB RAM, VM Docker 23 GB: Claude Code mata shells en segundo plano si la RAM del host se agota. Cerrar apps pesadas durante jobs largos.
-- data/raw/sportvu_jsonl borrado: `make ingest` lo regenera (33 min) si hay que reingerir tracking.
+- Cloud Shell del usuario sin espacio en `$HOME` (5 GB): `gcloud compute ssh` falla; usar el botón SSH de la consola.
 - Token Kaggle KGAT (Bearer) en `.env`: nunca imprimirlo ni commitearlo.
 - Docker Desktop debe estar arriba (`systemctl --user start docker-desktop`); el usuario no está en el grupo `docker`.
 - Fecha de entrega real del proyecto pendiente (PLAN.md §11).

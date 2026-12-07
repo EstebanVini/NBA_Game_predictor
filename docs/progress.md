@@ -32,17 +32,74 @@ Reproducir: índice en `data/raw/sportvu_index.txt` (`gh api repos/linouk23/NBA-
 
 `nba_data` no trae pbp v2 para 2025-26 (`nbastats_2025` no existe; solo `nbastatsv3_2025`). Fuera del rango del plan.
 
-### Preprocesado SportVU (`python -m pipeline.bronze.preprocess_sportvu ... 4`)
-632 de 636 `.7z` → `data/raw/sportvu_jsonl/` (61 GB, un evento por línea), 1952 s con 4 procesos, pico 1.3 GB RSS por proceso.
-Excluidos por el origen: 4 `.7z` vacíos de 32 bytes (01.14.2016 CHI@PHI, CLE@SAS, DET@MEM; 01.23.2016 UTA@WAS) y `0021500659` (466 eventos sin momentos) → **631 partidos** en `bronze/tracking`.
+### Despliegue en Dataproc (2026-12-01) — cambio respecto al plan
+**Problema:** el clúster Docker local se quedó sin disco con el JSONL de SportVU (~65 GB) y era lento. **Alternativa adoptada:** los mismos jobs corren en Dataproc (GCP, us-central1) con el lakehouse en `gs://elbucketdelaclasedeesteban/nba`. Docker local se mantiene para pruebas (`make test`). Presupuesto: ≤ 5 USD.
 
-### Tablas bronze (`data/lakehouse/bronze/`)
-| Tabla | Filas | Delta en disco | Crudo leído (ingestion_log) | Tiempo |
+Clúster (se crea por sesión; `--max-idle`/`--max-age` lo borran solo, los datos viven en GCS):
+```bash
+gcloud dataproc clusters create nba-spark --region=us-central1 --zone=us-central1-a \
+  --image-version=2.2-debian12 --public-ip-address \
+  --master-machine-type=e2-standard-4 --master-boot-disk-size=200GB \
+  --num-workers=2 --worker-machine-type=e2-standard-4 --worker-boot-disk-size=100GB \
+  --num-secondary-workers=2 --secondary-worker-type=spot \
+  --optional-components=JUPYTER --enable-component-gateway \
+  --max-idle=30m --max-age=6h --scopes=https://www.googleapis.com/auth/cloud-platform
+```
+Imagen 2.2 = Spark 3.5 (desde 2.2 los nodos nacen sin IP pública: sin `--public-ip-address` no hay internet para descargas ni para `spark.jars.packages`) + Python 3.11 (igual que `nba-spark`). Descargas y preprocesado de SportVU se hacen por SSH en el master y se suben a `gs://…/nba/raw/` (lo hecho por SSH no cuenta como job: subir `--max-idle` mientras tanto).
+
+Jobs: `make gcp-submit JOB=pipeline.bronze.ingest_games [ARGS=...]` (prueba: `make gcp-smoke`). Empaqueta `pipeline/` + `conf/` en `build/code.zip`, trae Delta 3.2.1 con `spark.jars.packages` y `pipeline/gcp.py` fija `DATA_ROOT=gs://…` en el driver. En código Spark, las rutas salen de `paths.uri()` / `table_path()` (strings); `data_root()` (Path) es solo para scripts locales en Python puro.
+
+### Recorte de alcance (2026-12-01) — cambio respecto al plan
+Los lineamientos del curso piden una recomendación de negocio (documento, ≥ 5 gráficas, arquitectura, costo vs. beneficio, notebook, presentación de 15 min) y dejan fuera el pipeline productivo y la infraestructura permanente. Por eso:
+- **Fuera:** Fase 6 completa (extractor diario de stats.nba.com, MERGE incremental, cron/Airflow, Streaming, reentrenamiento), homelab, `/admin/reload`, prueba de carga y MLflow. Quedan como "siguientes pasos".
+- **Reducido:** Fase 7 = FastAPI (`/predict`, `/teams`, `/health`) + una página HTML de consulta, corriendo local en la demo.
+- **Nuevo:** Fase 8 (notebook, gráficas, documento, presentación) y `ml/business_case.py` (pérdida simulada del casino con momios de Elo vs. del modelo).
+- Caso de negocio hipotético: casa de apuestas que fija momios; la "referencia actual" es el modelo Elo.
+
+### Ingesta bronze en Dataproc (`make gcp-ingest`, 2026-12-07)
+| Tabla | Filas | Archivos de origen | Crudo leído | Tiempo aprox. |
 |---|---|---|---|---|
-| games | 65 642 (56 `game_id` duplicados eliminados de 65 698) | 313 MB | 20.3 MB (1 CSV) | 138 s |
-| pbp | 16 699 012 (29 temporadas) | 427 MB | 2.90 GB (58 CSV) | — |
-| shots | 6 094 438 (29 temporadas) | 62 MB | 1.20 GB (58 CSV) | — |
-| tracking | 1 447 272 436 (631 partidos) | 25 GB | 64.43 GB (631 JSONL) | 2012 s |
-| ingestion_log | 748 (una por archivo) | 272 KB | — | — |
+| `bronze/games` | 65,698 | 1 (Kaggle `csv/game.csv`) | 0.02 GB | ~1 min |
+| `bronze/pbp` | 16,699,012 | 58 (29 temporadas × regular/playoffs) | 2.90 GB | ~3 min (pbp + shots) |
+| `bronze/shots` | 6,094,438 | 58 | 1.20 GB | (mismo job) |
+| `bronze/tracking` | 1,447,272,436 | 631 de 632 JSONL (uno sin filas, ver reporte de calidad) | 64.43 GB | (inició 14:43; ver `gcloud dataproc jobs describe`) |
 
-**Total crudo procesado: 68.5 GB** (≥ 15 GB). `du -sh data/raw` = 73 GB (incluye `.7z`, Kaggle y muestras).
+El esquema supuesto para Kaggle `game.csv` coincidió con el archivo real (el job castea por nombre y habría fallado si faltara una columna).
+
+Total en disco de `lakehouse/bronze/` (Delta/Parquet comprimido): **23.06 GB**. Crudos procesados: **77.0 GB** (nba_data 4.09 + kaggle 4.66 + JSONL de SportVU 64.43 + `.7z` 3.79). Requisito de ≥ 15 GB cumplido.
+
+Durante `ingest_sportvu`, Google reclamó un worker *spot* (`Lost executor ... Exit status: 143`): Spark reintentó las tareas en otro nodo y el job terminó bien. Delta solo registra archivos de tareas confirmadas, así que no hay duplicados. Riesgo documentado: con workers spot un job largo puede tardar más, pero no corrompe datos.
+
+### Calidad de bronze (`pipeline.common.quality`, 2026-12-07)
+- `bronze/games`: 65,698 filas, 65,642 `game_id` distintos → **56 duplicados**: partidos All-Star repetidos con `season_type` `All Star` y `All-Star`. Se resuelven en `silver/games` (F2).
+- `bronze/tracking`: 631 partidos. `0021500659.jsonl` (1.2 MB) no tiene momentos; además 4 `.7z` vacíos en el origen (636 → 632 → 631).
+
+## Fase 2 — Silver
+
+### Validación local con la temporada 2015-16 real (antes de correr en Dataproc)
+| Métrica (promedio por equipo-partido) | `silver/team_game` | Oficial 2015-16 |
+|---|---|---|
+| Puntos | 102.6 | 102.7 |
+| Proporción de triples (`fg3a_rate`) | 28.4 % | 28.5 % |
+| % de triples | 35.3 % | 35.4 % |
+| Rebotes ofensivos | 10.4 | 10.4 |
+| % rebote ofensivo | 23.6 % | ~23 % |
+| Victorias del local | 59.0 % | 59 % |
+
+- Partidos inválidos: 7 de 1,230 (0.57 %), todos `marcador_vs_eventos` por 1 punto. `team_game` = 2,446 filas = 2 × 1,223 válidos.
+- Primera versión contaba rebotes de equipo (bola muerta entre tiros libres) → % rebote ofensivo de 31.5 %. Corregido: solo rebotes de jugador.
+- Tracking (1 partido real, 0021500492): velocidad media 5.8–6.0 pies/s. Defensor más cercano: con el segundo registrado del tiro salía 8.6–10 pies; el registro va ~2-3 s atrasado. Buscando en los 4 s previos el momento con el balón en manos del tirador (~1 pie), sale 4.6–5.3 pies (mediana 4.0), en línea con lo típico de la NBA.
+- `silver/games` sale del play-by-play (1996-97 a 2024-25); Kaggle no cubre las últimas temporadas y queda como validación independiente del marcador.
+
+### Silver en Dataproc (2026-12-07)
+| Tabla | Filas | Nota |
+|---|---|---|
+| `silver/games` | 36,668 | 1996-97 a 2024-25, temporada regular + playoffs; 0 `game_id` duplicados |
+| `silver/data_quality_issues` | 107 | `marcador_vs_eventos` 102, `marcador_vs_kaggle` 5 |
+| `silver/team_game` | 73,122 | = 2 × 36,561 válidos; 0 partidos sin 2 filas; 0 `off_rtg` nulos |
+| `silver/tracking_team_game` | 1,262 | = 2 × 631 partidos con SportVU |
+
+- **Partidos inválidos: 107 de 36,668 (0.29 %)**, bajo el umbral de 2 %. Por temporada: ≤ 3 hasta 2007-08, 8–18 por temporada de 2008-09 a 2016-17, 1 en 2022-23. Casi todos son `marcador_vs_eventos`: el PBP de esos años omite algún evento con puntos. Se excluyen de `team_game`.
+- **Bug encontrado en la 1ª corrida:** `team_game` salió con 78,072 filas (4,950 de más). En 1996-2002 parte de los eventos de Charlotte trae el `team_id` 1610612740 (la franquicia que pasó a Nueva Orleans): aparecía un tercer equipo en el partido y el cruce equipo-rival multiplicaba filas. Arreglo: `pbp.on_game_teams` reasigna cualquier `team_id` ajeno al partido al local o visitante según el lado de la descripción.
+- **Memoria del driver:** `games_clean` se atoró con "Failed to allocate a page ... try again" (broadcast automático armado en el driver, master e2-standard-4). Se desactivó el broadcast automático; solo se difunde lo marcado con `F.broadcast`.
+

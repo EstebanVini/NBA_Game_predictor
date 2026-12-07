@@ -14,8 +14,9 @@ import py7zr
 
 from pipeline.common.paths import data_root
 
-# Pico medido 1.3 GB RSS por worker; un OOM cuelga Pool. 4 caben en la VM de 23 GB junto al clúster Spark.
-WORKERS = 4
+# Pico medido ~1.0 GB RSS por worker (partido ~100 MB). Con 7.4 GB de RAM y 6 workers
+# el OOM mata un worker y Pool se cuelga; 3 es seguro. Con 16 GB (master de Dataproc) se usaron 4.
+WORKERS = 3
 
 
 def convert(args: tuple[Path, Path]) -> tuple[str, str, int]:

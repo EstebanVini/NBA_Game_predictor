@@ -1,70 +1,69 @@
-"""silver/games (+ silver/data_quality_issues): temporadas del plan, solo regular y playoffs, marcador validado contra pbp."""
-import time
+"""bronze/pbp (+ shots, + Kaggle) -> silver/games y silver/data_quality_issues.
 
-from pyspark.sql import Window
+El partido se arma desde el play-by-play porque cubre 1996-2025; Kaggle no llega a las últimas temporadas y
+se usa como segunda fuente para validar el marcador.
+"""
 from pyspark.sql import functions as F
 
-from pipeline.common.paths import SETTINGS, table_path
-from pipeline.common.quality import check
+from pipeline.common.paths import table_path
 from pipeline.common.spark_session import get_spark
-
-SEASON_TYPES = ["Regular Season", "Playoffs"]
-
-
-def clock_s(c: str = "pctimestring"):
-    """Reloj del pbp "M:SS" -> segundos restantes del periodo."""
-    m = F.split(c, ":")
-    return m[0].cast("int") * 60 + m[1].cast("double")
+from pipeline.silver.pbp import events, on_game_teams
 
 
-def pbp_final_scores(pbp):
-    """Último `score` no nulo por partido. Formato de stats.nba.com: "visitante - local"."""
-    w = Window.partitionBy("game_id").orderBy(F.desc("period"), clock_s(), F.desc("eventnum"))
-    s = F.split("score", " - ")
-    return (
-        pbp.filter("score is not null").withColumn("_rn", F.row_number().over(w)).filter("_rn = 1")
-        .select("game_id", s[0].cast("int").alias("pbp_pts_away"), s[1].cast("int").alias("pbp_pts_home"))
-    )
+def main() -> None:
+    spark = get_spark("games_clean")
+    bronze = lambda t: spark.read.format("delta").load(table_path("bronze", t))
+    ev = events(spark)
 
+    # SCORE = "VISITANTE - LOCAL"; el marcador solo crece, así que el final es el máximo de cada lado.
+    parts = F.split("score", " - ")
+    score = ev.where(F.col("score").contains(" - ")).groupBy("game_id").agg(
+        F.max(parts[0].cast("int")).alias("pts_away"), F.max(parts[1].cast("int")).alias("pts_home"))
+    # Local = equipo que más aparece en la columna de descripción local (y viceversa).
+    side = lambda flag, name: (ev.where(F.col(flag) & F.col("team_id").isNotNull())
+                               .groupBy("game_id", "team_id").count()
+                               .groupBy("game_id").agg(F.max_by("team_id", "count").alias(name)))
+    meta = ev.groupBy("game_id").agg(F.first("season").alias("season"), F.first("season_type").alias("season_type"))
+    teams = side("home_side", "team_id_home").join(side("away_side", "team_id_away"), "game_id")
+    team_pts = on_game_teams(ev, teams).groupBy("game_id", "team_id").agg(F.sum("pts").alias("ev_pts"))
+    date = bronze("shots").groupBy("game_id").agg(F.min(F.to_date("game_date", "yyyyMMdd")).alias("game_date"))
+    kaggle = bronze("games").dropDuplicates(["game_id"]).select(
+        "game_id", F.col("pts_home").alias("kaggle_pts_home"), F.col("pts_away").alias("kaggle_pts_away"))
 
-def games_clean(spark) -> dict:
-    lo, hi = SETTINGS["seasons"]["first"], SETTINGS["seasons"]["last"]
-    in_plan = F.col("season").between(lo, hi) & F.col("season_type").isin(SEASON_TYPES)
-    g = spark.read.format("delta").load(table_path("bronze", "games")).filter(in_plan)
-    check(g, "bronze/games (plan)", unique=["game_id"], not_null=["game_id", "game_date", "team_id_home", "team_id_away"])
-    pbp = spark.read.format("delta").load(table_path("bronze", "pbp")).filter(in_plan)
-    fin = pbp_final_scores(pbp)
+    g = (meta.join(score, "game_id", "left").join(teams, "game_id", "left")
+         .join(date, "game_id", "left").join(kaggle, "game_id", "left")
+         .join(team_pts.select("game_id", F.col("team_id").alias("team_id_home"), F.col("ev_pts").alias("ev_pts_home")),
+               ["game_id", "team_id_home"], "left")
+         .join(team_pts.select("game_id", F.col("team_id").alias("team_id_away"), F.col("ev_pts").alias("ev_pts_away")),
+               ["game_id", "team_id_away"], "left"))
 
-    score = lambda a, h: F.concat_ws("-", F.coalesce(a.cast("string"), F.lit("null")), F.coalesce(h.cast("string"), F.lit("null")))
-    j = g.join(fin, "game_id", "left")
-    issue = (
-        F.when(F.col("pbp_pts_home").isNull(), "no_pbp")
-        .when(F.col("pts_home").isNull() | F.col("pts_away").isNull(), "null_score")
-        .when((F.col("pts_home") != F.col("pbp_pts_home")) | (F.col("pts_away") != F.col("pbp_pts_away")), "score_mismatch")
-        .when(F.col("pts_home") == F.col("pts_away"), "tie")
-        .when(F.col("wl_home").isNotNull() & ((F.col("wl_home") == "W") != (F.col("pts_home") > F.col("pts_away"))), "wl_mismatch")
-    )
-    detail = F.concat(F.lit("games "), score(F.col("pts_away"), F.col("pts_home")), F.lit(" pbp "), score(F.col("pbp_pts_away"), F.col("pbp_pts_home")))
-    j = j.withColumn("issue", issue).withColumn("detail", detail).cache()
+    checks = {
+        "sin_equipos": F.col("team_id_home").isNull() | F.col("team_id_away").isNull()
+                       | (F.col("team_id_home") == F.col("team_id_away")),
+        "sin_marcador": F.col("pts_home").isNull() | F.col("pts_away").isNull(),
+        "sin_fecha": F.col("game_date").isNull(),
+        "empate": F.col("pts_home") == F.col("pts_away"),
+        # Los puntos sumados evento por evento deben dar el marcador: si no, faltan eventos y las métricas fallan.
+        "marcador_vs_eventos": (F.coalesce("ev_pts_home", F.lit(-1)) != F.col("pts_home"))
+                               | (F.coalesce("ev_pts_away", F.lit(-1)) != F.col("pts_away")),
+        "marcador_vs_kaggle": F.col("kaggle_pts_home").isNotNull()
+                              & ((F.col("kaggle_pts_home") != F.col("pts_home"))
+                                 | (F.col("kaggle_pts_away") != F.col("pts_away"))),
+    }
+    issues = F.filter(F.array(*[F.when(F.coalesce(c, F.lit(False)), F.lit(k)) for k, c in checks.items()]),
+                      lambda x: x.isNotNull())
+    g = (g.withColumn("issues", issues)
+         .withColumn("is_valid", F.size("issues") == 0)
+         .withColumn("home_win", F.col("pts_home") > F.col("pts_away")))
 
-    issues = j.filter("issue is not null").select("game_id", "issue", "detail").unionByName(
-        fin.join(g.select("game_id"), "game_id", "left_anti").select(
-            "game_id", F.lit("not_in_games").alias("issue"), F.concat(F.lit("pbp "), score(F.col("pbp_pts_away"), F.col("pbp_pts_home"))).alias("detail"))
-    )
-    out = (
-        j.withColumn("is_valid", F.col("issue").isNull())
-        .withColumn("home_win", F.col("pts_home") > F.col("pts_away"))
-        .drop("issue", "detail", "pbp_pts_home", "pbp_pts_away")
-    )
-    n = check(out, "silver/games", unique=["game_id"], rows=g.count())
-    out.write.format("delta").mode("overwrite").option("overwriteSchema", "true").partitionBy("season").save(table_path("silver", "games"))
-    issues.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(table_path("silver", "data_quality_issues"))
-    counts = {r["issue"]: r["count"] for r in issues.groupBy("issue").count().collect()}
-    counts["games"], counts["invalid"] = n, out.filter("not is_valid").count()
-    return counts
+    g.drop("issues").write.format("delta").mode("overwrite").option("overwriteSchema", "true") \
+        .partitionBy("season").save(table_path("silver", "games"))
+    detail = F.format_string("pbp %s-%s · eventos %s-%s · kaggle %s-%s", "pts_home", "pts_away",
+                             "ev_pts_home", "ev_pts_away", "kaggle_pts_home", "kaggle_pts_away")
+    g.select("game_id", "season", F.explode("issues").alias("issue"), detail.alias("detail")) \
+        .write.format("delta").mode("overwrite").option("overwriteSchema", "true") \
+        .save(table_path("silver", "data_quality_issues"))
 
 
 if __name__ == "__main__":
-    t = time.time()
-    c = games_clean(get_spark("games_clean"))
-    print(c, f"inválidos {100 * c['invalid'] / c['games']:.2f}%", f"games_clean: {time.time() - t:.0f}s")
+    main()

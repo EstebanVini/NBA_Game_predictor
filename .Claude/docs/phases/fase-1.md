@@ -1,68 +1,66 @@
-# Fase 1 — Ingesta bronze (completa, 2026-11-29)
+# Fase 1 — Ingesta bronze (completa salvo aprobación, 2026-12-07)
 
 ## Qué se construyó
-Descarga reproducible e idempotente de las tres fuentes crudas, conversión de SportVU (.7z con un JSON gigante por partido) a JSON Lines en paralelo, y cinco tablas Delta en `data/lakehouse/bronze/` con esquema explícito y registro de filas/bytes por archivo.
+Ingesta de las tres fuentes históricas a tablas Delta en `gs://elbucketdelaclasedeesteban/nba/lakehouse/bronze/`, ejecutada en Dataproc 2.2 (Spark 3.5, YARN). A mitad de la fase el pipeline se movió de Docker local a GCP porque el disco local no alcanzó para el JSONL de SportVU (~65 GB); Docker queda para pruebas. También se recortó el alcance del proyecto (PLAN §1 y §8) a los lineamientos del curso.
 
-## Archivos creados
+## Archivos
 | Archivo | Para qué |
 |---|---|
-| `pipeline/bronze/download.py` | nba_data (índice `list_data.txt`, 116 tar.xz → CSV), SportVU (636 .7z por tamaño), Kaggle (zip, token KGAT o usuario/key). Escritura `.part` + rename |
-| `pipeline/bronze/preprocess_sportvu.py` | .7z → `<game_id>.jsonl`, un evento por línea; `multiprocessing.Pool` (4, `maxtasksperchild=1`); salta los hechos; registra y sigue ante archivos corruptos |
-| `pipeline/common/schemas.py` | Esquemas explícitos `GAMES`, `PBP`, `SHOTS` |
-| `pipeline/bronze/ingest_games.py` | `game.csv` → `bronze/games` (season, `game_id` lpad 10, dedupe por menos nulos), partición `season` |
-| `pipeline/bronze/ingest_pbp.py` | `ingest_nba_data` compartido: `nbastats[_po]_*` → `bronze/pbp` (season y season_type desde el nombre) |
-| `pipeline/bronze/ingest_shots.py` | `shotdetail[_po]_*` → `bronze/shots` con el mismo helper |
-| `pipeline/bronze/ingest_sportvu.py` | JSONL → explode moments → explode posiciones → `bronze/tracking`, partición `game_id` |
-| `pipeline/bronze/ingestion_log.py` | `log_ingest`: una fila por archivo (`source, file, rows, bytes, ingested_at`), append |
-| `tests/pipeline/test_{download,preprocess_sportvu,bronze,ingest_sportvu}.py` | Unitarias (5) + datos reales (2) |
-| `Makefile` | target `ingest` (descarga → preprocesado → 4 ingestas) |
+| `pipeline/bronze/download.py` | Descarga reproducible (nba_data, SportVU, Kaggle); genera el índice de SportVU desde la API de GitHub si falta |
+| `pipeline/bronze/preprocess_sportvu.py` | `.7z` → JSONL (un evento por línea), `multiprocessing`, idempotente |
+| `pipeline/bronze/ingest_games.py` | Kaggle `csv/game.csv` → `bronze/games` (partición `season`) |
+| `pipeline/bronze/ingest_nba_data.py` | CSV por temporada → `bronze/pbp` y `bronze/shots` (temporada y tipo desde el nombre del archivo) |
+| `pipeline/bronze/ingest_sportvu.py` | JSONL → `explode(moments)` → `explode(positions)` → `bronze/tracking` (partición `game_id`) |
+| `pipeline/bronze/ingestion_log.py` | `write_bronze`: escritura idempotente + `bronze/ingestion_log` (filas y bytes por archivo) |
+| `pipeline/common/schemas.py` | Tipos por nombre de columna; `typed()` (minúsculas, cast, `game_id` de 10 caracteres) |
+| `pipeline/common/quality.py` | Reporte de calidad de bronze (conteos, unicidad de `game_id`, JSONL sin filas) |
+| `pipeline/common/paths.py` | `uri()` para rutas `gs://`; settings legibles desde el zip de `--py-files` |
+| `pipeline/common/spark_session.py` | Sin master forzado (YARN en Dataproc) |
+| `pipeline/gcp.py` | Entrada de jobs en Dataproc: fija `DATA_ROOT` y corre el módulo |
+| `Makefile` | `gcp-submit`, `gcp-smoke`, `gcp-ingest` |
+| `tests/pipeline/test_bronze.py` | Ingesta completa y reporte de calidad sobre fixtures con líneas reales de cada fuente |
 
 ## Cómo se usa
 ```bash
-make ingest                  # fase completa (cada paso es idempotente/sobrescribe)
-make test                    # unitarias
-make test-data K=bronze      # tablas legibles + game_id único
-docker compose run --rm spark python -m pipeline.bronze.ingest_sportvu   # un paso suelto
+# en el master del clúster (ver docs/progress.md "Despliegue en Dataproc")
+make gcp-smoke
+make gcp-ingest
+make gcp-submit JOB=pipeline.common.quality
 ```
 
 ## Resultados
-| Tabla | Filas | Delta en disco | Crudo leído | Tiempo |
-|---|---|---|---|---|
-| games | 65 642 (56 duplicados de `game_id` eliminados) | 313 MB | 20.3 MB | 138 s |
-| pbp | 16 699 012 (29 temporadas) | 427 MB | 2.90 GB (58 CSV) | — |
-| shots | 6 094 438 (29 temporadas) | 62 MB | 1.20 GB (58 CSV) | — |
-| tracking | 1 447 272 436 (631 partidos) | 25 GB | 64.43 GB (631 JSONL) | 2012 s |
-| ingestion_log | 748 | 272 KB | — | — |
+| Tabla | Filas | Origen |
+|---|---|---|
+| `bronze/games` | 65,698 (65,642 `game_id` distintos) | 1 archivo, 0.02 GB |
+| `bronze/pbp` | 16,699,012 | 58 archivos, 2.90 GB |
+| `bronze/shots` | 6,094,438 | 58 archivos, 1.20 GB |
+| `bronze/tracking` | 1,447,272,436 (631 partidos) | 631 de 632 JSONL, 64.43 GB |
 
-Total crudo procesado **68.5 GB** (≥ 15 GB). Preprocesado SportVU: 632/636 en 1952 s, pico 1.3 GB RSS por proceso.
+- Bronze en disco: **23.06 GB**. Crudos procesados: **77.0 GB** (≥ 15 GB ✓).
+- `make gcp-smoke` → `SMOKE OK ... (master=yarn)`.
+- Pruebas: 8 pasan (`tests/pipeline`), más la ingesta de la temporada 2015-16 real de nba_data en local (568,411 eventos, 1,230 partidos, sin nulos por casteo).
 
-### Criterios de aceptación
-```
-$ make test-data K=bronze
-tests/pipeline/test_bronze.py ..        # test_bronze_tables_readable, test_games_game_id_unique
-2 passed, 7 deselected in 56.83s
-$ make test
-7 passed, 2 deselected in 36.35s
-$ grep -c "Total crudo procesado: 68.5 GB" docs/progress.md
-1
-```
-- Las 5 tablas bronze existen y se leen ✔
-- `docs/progress.md` con filas, tamaño por tabla y total crudo ≥ 15 GB ✔
-- `bronze/games`: `count == countDistinct(game_id)` ✔
+## Criterios de aceptación
+| Criterio | Estado |
+|---|---|
+| Todas las tablas bronze existen y se pueden leer | ✓ (`pipeline.common.quality` las cuenta todas) |
+| `docs/progress.md` con filas/tamaño por tabla y crudo total ≥ 15 GB | ✓ |
+| `bronze/games`: `game_id` único | ✗ en bronze → **se cumple en silver** (ver desviaciones) |
 
-## Revisión ponytail (`git diff fase-0..HEAD`)
-- `test_bronze.py`: quitado el `try/except pytest.skip` provisional para tracking.
-- `ingest_games.py`: condición muerta `not in ("season_id",)`.
-- `ingest_sportvu.py`: solo acepta directorio (el modo glob no tenía llamadores).
-- `preprocess_sportvu.py`: `WORKERS = 4` y comentario actualizado; el Makefile ya no pasa los argumentos por defecto.
-- Se conservó el mini-DSL de `schemas.py` (`StructType.fromDDL` no existe en PySpark 3.5).
+## Revisión ponytail
+La skill `ponytail:ponytail-review` no está disponible en esta sesión (nube); se revisó a mano `git diff 0c2ae4b..HEAD` contra las 13 directivas:
+- Servicio `mlflow` en `docker-compose.yml` y en `make setup`: fuera de alcance tras el recorte → eliminado.
+- Comentario de `WORKERS` en `preprocess_sportvu.py` atado a Docker Desktop → generalizado.
+- `ingest_pbp.py` + `ingest_shots.py` del plan → un solo `ingest_nba_data.py` (mismo formato de origen, menos archivos).
+- `repartition` antes de escribir → eliminado (cada archivo de origen ya es una temporada o un partido; evita barajar 1.4 mil millones de filas).
+- Sin abstracciones de más; cada lógica no trivial (casteo por nombre, explode de SportVU, log idempotente, archivos sin filas) tiene prueba.
 
 ## Desviaciones del plan
-- 631 partidos en tracking, no 636: 4 `.7z` del origen pesan 32 bytes (vacíos: 01.14.2016 CHI@PHI, CLE@SAS, DET@MEM; 01.23.2016 UTA@WAS) y `0021500659` trae 466 eventos sin momentos.
-- `bronze/tracking` no deduplica momentos (§4.1 lo asigna a silver, tarea 2.4).
-- Los tiempos de pbp/shots no quedaron registrados (salida tapada por la barra de progreso).
+- **Despliegue:** Dataproc + GCS en lugar del clúster Docker local (disco insuficiente). Documentado en `docs/progress.md`.
+- **Duplicados en Kaggle:** 56 `game_id` repetidos; en las 10 filas mostradas son todos partidos All-Star (`003…`) con la misma fila etiquetada `All Star` y `All-Star`. Bronze conserva el dato crudo; la unicidad pasa a ser criterio de `silver/games`, que ya filtra a temporada regular + playoffs y quita duplicados (F2).
+- **SportVU:** 632 JSONL; `0021500659.jsonl` (1.2 MB) no trae momentos → 631 partidos con tracking. Además, 4 `.7z` vacíos en el repo de origen. Se documenta como limitación de los datos.
+- **Worker spot reclamado** durante `ingest_sportvu` (`Exit 143`): Spark reintentó las tareas y el job terminó bien; Delta solo confirma archivos de tareas exitosas.
 
 ## Pendientes / notas
-- `ingestion_log` es append: cada reingesta agrega filas; filtrar por `ingested_at` máximo si se necesita el último estado.
-- `ingest_sportvu` es un solo job de sobrescritura (~34 min); si falla se repite completo (`# ponytail:` en el código).
-- `nba_data` no tiene pbp v2 de 2025-26; F6 lo cubrirá con nba_api.
+- El clúster se crea por sesión (`--max-age=6h`); el lakehouse persiste en GCS.
+- Siguiente: Fase 2 (silver) sobre bronze en GCS.

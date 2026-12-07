@@ -85,14 +85,14 @@ Criterios:
 |---|---|---|---|
 | 1.1 | Scripts reproducibles de descarga (Kaggle, nba_data, SportVU) | data-engineer | `pipeline/bronze/download.py` |
 | 1.2 | `ingest_games.py` + esquema en `schemas.py` | data-engineer | `pipeline/bronze/ingest_games.py`, `pipeline/common/schemas.py` |
-| 1.3 | `ingest_pbp.py`, `ingest_shots.py` (partición `season`) | data-engineer | `pipeline/bronze/ingest_{pbp,shots}.py` |
+| 1.3 | `ingest_nba_data.py` → `bronze/pbp`, `bronze/shots` (partición `season`) | data-engineer | `pipeline/bronze/ingest_nba_data.py` |
 | 1.4 | `preprocess_sportvu.py` (.7z → JSON Lines, `multiprocessing`) | python-pro | `pipeline/bronze/preprocess_sportvu.py` |
 | 1.5 | `ingest_sportvu.py` (explode moments/positions, partición `game_id`) | data-engineer | `pipeline/bronze/ingest_sportvu.py` |
 | 1.6 | `bronze/ingestion_log` (filas, bytes por archivo) dentro de cada ingest | data-engineer | los mismos |
 
 Paralelo: 1.2 ∥ 1.3 ∥ 1.4 tras 1.1; 1.5 tras 1.4. Pruebas unitarias con fixtures mínimos (2 filas CSV, 1 JSON de SportVU recortado) en `tests/pipeline/test_bronze.py`.
 Criterios:
-- `make test-data K=bronze` → lee las 5 tablas bronze (prueba `test_bronze_tables_readable`).
+- `make gcp-ingest` corre sin errores; `make test-data K=bronze` → lee las 5 tablas bronze (prueba `test_bronze_tables_readable`).
 - `test_games_game_id_unique`: `count() == countDistinct(game_id)`.
 - `du -sh data/raw` y tamaños por tabla registrados en `docs/progress.md`; total crudo procesado ≥ 15 GB.
 - Prerrequisito del usuario: credenciales de Kaggle (`~/.kaggle/kaggle.json`) — se pedirán al iniciar F1.
@@ -103,7 +103,7 @@ Criterios:
 | 2.1 | `quality.py` (conteos, nulos, unicidad) | data-engineer | `pipeline/common/quality.py` |
 | 2.2 | `games_clean.py` + reconstrucción de marcador desde PBP → `data_quality_issues`, `is_valid` | data-engineer | `pipeline/silver/games_clean.py` |
 | 2.3 | `team_game.py` (métricas §7.2, posesiones) | data-engineer | `pipeline/silver/team_game.py` |
-| 2.4 | `tracking_team_game.py` (dedupe momentos, defensor más cercano al tiro) | data-engineer | `pipeline/silver/tracking_team_game.py` |
+| 2.4 | `tracking_team_game.py` (dedupe momentos, defensor más cercano al tiro; velocidad media) | data-engineer | `pipeline/silver/tracking_team_game.py` |
 | 2.5 | `docs/data_dictionary.md` | documentation-engineer (lee esquemas reales que le paso) | `docs/data_dictionary.md` |
 
 Paralelo: 2.1 primero; 2.2 → 2.3; 2.4 ∥ 2.2/2.3; 2.5 al final. Pruebas `chispa` en `tests/pipeline/test_silver.py` (posesiones, dedupe, marcador).
@@ -148,44 +148,38 @@ Criterios:
 | 5.3 | `calibrate.py` (isotónica/Platt, ECE) | ml-engineer | `ml/calibrate.py` |
 | 5.4 | `ablation.py` (con/sin `*_style_*`, `x_*`) | ml-engineer | `ml/ablation.py` |
 | 5.5 | `explain.py` (SHAP global y por predicción) | ml-engineer | `ml/explain.py` |
-| 5.6 | MLflow en todos los runs + `export.py` → `data/models/<version>/` | ml-engineer | `ml/export.py` |
+| 5.6 | Tabla de experimentos en progress.md + `export.py` → `data/models/<version>/` | ml-engineer | `ml/export.py` |
+| 5.7 | `business_case.py`: pérdida simulada del casino, momios Elo vs. modelo (temporadas de prueba) | ml-engineer | `ml/business_case.py` |
 
-Paralelo: 5.1 ∥ 5.2; 5.3/5.4/5.5 tras 5.2 (paralelas); 5.6 al final. Pruebas `tests/ml/`: simetría (`p(A,B)+p(B,A)==1`), ECE sobre caso conocido.
+Paralelo: 5.1 ∥ 5.2; 5.3/5.4/5.5 tras 5.2 (paralelas); 5.6 y 5.7 al final. Pruebas `tests/ml/`: simetría (`p(A,B)+p(B,A)==1`), ECE sobre caso conocido, pérdida del casino sobre un caso de 3 partidos calculado a mano.
 Criterios:
 - `test_model_beats_elo`: log loss test < Elo (si falla: me detengo con la ablación documentada).
 - `jq -e '.metrics | has("accuracy","log_loss","brier","roc_auc","ece")' data/models/*/metadata.json`.
 
-### Fase 6 — Extracción incremental
+### Fase 6 — Extracción incremental — FUERA DE ALCANCE (2026-12-01)
+Recortada por los lineamientos del curso (sin pipeline productivo). Queda como "siguiente paso" en el documento final.
+
+### Fase 7 — API y página web (demo local)
 | # | Tarea | Agente | Archivos |
 |---|---|---|---|
-| 6.1 | `extractor/client.py` (httpx async, Semaphore(3), pausa 0.6–1.5 s, tenacity, respaldo CDN) | python-pro | `extractor/client.py` |
-| 6.2 | `daily.py` + `backfill.py` (idempotentes) | python-pro | `extractor/daily.py`, `extractor/backfill.py` |
-| 6.3 | `merge_daily.py` (MERGE por `game_id`, recalcular gold de equipos que jugaron) | data-engineer | `pipeline/incremental/merge_daily.py` |
-| 6.4 | `/api/v1/health` mínimo (necesario para el criterio 2) | fastapi-developer | `api/main.py` |
-| 6.5 | Cron 06:00 America/Mexico_City (`dags/crontab`) + reentrenamiento semanal (promueve solo si mejora) | principal (cron) / ml-engineer (retrain) | `dags/crontab`, `ml/retrain.py` |
-| 6.6 | (Opcional) Structured Streaming `availableNow` | data-engineer — solo si lo confirmas | — |
+| 7.1 | `api/main.py`: lifespan (modelo, feature_list, SHAP, parquet), esquemas Pydantic, `/predict`, `/teams`, `/health`, errores 404/422/503 | fastapi-developer | `api/main.py` |
+| 7.2 | `api/static/index.html` (selectores, local/visitante/neutral, probabilidad, momio justo, 3 factores) servida en `/` | principal | `api/static/index.html` |
+| 7.3 | `tests/api/` con TestClient (feliz, errores, `p_a+p_b==1`) | fastapi-developer | `tests/api/test_api.py` |
+| 7.4 | `api/Dockerfile` slim + `make api` | docker-expert | `api/Dockerfile`, `Makefile` |
 
-Paralelo: 6.1 → 6.2; 6.3 ∥ 6.1; 6.4 ∥ todo; 6.5 al final. Pruebas `tests/extractor/` con `httpx.MockTransport` (reintentos ante 429, idempotencia).
 Criterios:
-- `make daily && make daily` y `test_daily_idempotent` (conteos bronze iguales tras la 2ª corrida).
-- `curl -s localhost:8000/api/v1/health | jq -r .features_as_of` == fecha del último partido en `silver/games`.
-
-### Fase 7 — API
-| # | Tarea | Agente | Archivos |
-|---|---|---|---|
-| 7.1 | `lifespan` (modelo, feature_list, SHAP, parquet), `config.py`, `schemas.py` | fastapi-developer | `api/main.py`, `api/config.py`, `api/schemas.py` |
-| 7.2 | Routers §9 + servicios (`predictor`, `feature_cache`, `explainer`) y errores 404/422/503 | fastapi-developer | `api/routers/*`, `api/services/*` |
-| 7.3 | `/admin/reload` con `X-API-Key` | fastapi-developer | `api/routers/admin.py` |
-| 7.4 | `tests/api/` con TestClient (felices, errores, `p_a+p_b==1`) | fastapi-developer | `tests/api/*` |
-| 7.5 | `api/Dockerfile` slim | docker-expert | `api/Dockerfile` |
-| 7.6 | Prueba de carga con `hey` | principal | resultado en progress.md |
-
-Paralelo: 7.1 → 7.2/7.3; 7.4 junto con 7.2; 7.5 ∥ 7.2; 7.6 al final.
-Criterios:
-- `curl -s localhost:8000/openapi.json | jq '.paths|keys'` lista los 9 endpoints, todos con `example`.
-- `hey -n 2000 -c 20 -m POST -T application/json -d '<req>' localhost:8000/api/v1/predict` → p95 < 200 ms.
+- La página devuelve una predicción completa (captura en `phases/fase-7.md`).
 - `! grep -r pyspark api/` (sin resultados).
-- Pendiente final (fuera de fases): reporte comparativo contra baselines.
+
+### Fase 8 — Entregables académicos
+| # | Tarea | Agente | Archivos |
+|---|---|---|---|
+| 8.1 | Notebook anexo: ETL sobre muestra + cómo escala, salidas visibles | data-engineer | `notebooks/proyecto.ipynb` |
+| 8.2 | ≥ 5 gráficas con título-conclusión (skill `dataviz`) | data-scientist | en el notebook |
+| 8.3 | Diagrama de arquitectura + alternativas descartadas; costo real GCP vs. beneficio; riesgos y gobierno | principal | `docs/documento.md` |
+| 8.4 | Documento de 5 secciones + guion de presentación ≤ 15 min | principal | `docs/documento.md` |
+
+Criterios: lista de verificación del enunciado (§8) completa; el notebook corre de cero en otra máquina.
 
 ---
 
@@ -205,10 +199,11 @@ Cada fase cierra con: `make test` en verde, `make test-data` en verde para las p
 
 ## Checklist de tareas
 - Fase 0: - [x] 0.1 · - [x] 0.2 · - [x] 0.3 · - [x] 0.4 · - [x] 0.5 · - [x] revisión ponytail · - [x] criterios
-- Fase 1: - [x] 1.1 · - [x] 1.2 · - [x] 1.3 · - [x] 1.4 · - [x] 1.5 · - [x] 1.6 · - [x] revisión ponytail · - [x] criterios
+- Fase 1: - [x] 1.1 · - [x] 1.2 · - [x] 1.3 · - [x] 1.4 · - [x] 1.5 · - [x] 1.6 · - [x] revisión ponytail (manual) · - [x] criterios (unicidad de games → F2)
 - Fase 2: - [ ] 2.1 · - [ ] 2.2 · - [ ] 2.3 · - [ ] 2.4 · - [ ] 2.5 · - [ ] revisión ponytail · - [ ] criterios
 - Fase 3: - [ ] 3.1 · - [ ] 3.2 · - [ ] 3.3 · - [ ] 3.4 · - [ ] revisión ponytail · - [ ] criterios
 - Fase 4: - [ ] 4.1 · - [ ] 4.2 · - [ ] 4.3 · - [ ] 4.4 · - [ ] 4.5 · - [ ] revisión ponytail · - [ ] criterios
-- Fase 5: - [ ] 5.1 · - [ ] 5.2 · - [ ] 5.3 · - [ ] 5.4 · - [ ] 5.5 · - [ ] 5.6 · - [ ] revisión ponytail · - [ ] criterios
-- Fase 6: - [ ] 6.1 · - [ ] 6.2 · - [ ] 6.3 · - [ ] 6.4 · - [ ] 6.5 · - [ ] 6.6 (opcional) · - [ ] revisión ponytail · - [ ] criterios
-- Fase 7: - [ ] 7.1 · - [ ] 7.2 · - [ ] 7.3 · - [ ] 7.4 · - [ ] 7.5 · - [ ] 7.6 · - [ ] revisión ponytail · - [ ] criterios
+- Fase 5: - [ ] 5.1 · - [ ] 5.2 · - [ ] 5.3 · - [ ] 5.4 · - [ ] 5.5 · - [ ] 5.6 · - [ ] 5.7 · - [ ] revisión ponytail · - [ ] criterios
+- Fase 6: fuera de alcance
+- Fase 7: - [ ] 7.1 · - [ ] 7.2 · - [ ] 7.3 · - [ ] 7.4 · - [ ] revisión ponytail · - [ ] criterios
+- Fase 8: - [ ] 8.1 · - [ ] 8.2 · - [ ] 8.3 · - [ ] 8.4 · - [ ] criterios

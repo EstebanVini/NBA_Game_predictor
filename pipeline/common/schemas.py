@@ -1,38 +1,49 @@
-"""Esquemas explícitos de los CSV crudos (nombres originales; bronze los pasa a minúsculas)."""
-from pyspark.sql.types import DoubleType, IntegerType, LongType, StringType, StructField, StructType
+"""Tipos de las columnas que usa el pipeline, por fuente.
+
+Los CSV se leen como texto y se castea **por nombre** (no por posición): si una columna falta, el select
+falla en vez de cargar basura. Las columnas no listadas se quedan como texto (bronze = crudo).
+"""
+from pyspark.sql import Column, DataFrame
+from pyspark.sql import functions as F
+
+# nba_data (stats.nba.com play-by-play v2); mismo encabezado de 1996 a 2024.
+PBP = {
+    "game_id": "string", "eventnum": "int", "eventmsgtype": "int", "eventmsgactiontype": "int", "period": "int",
+    "pctimestring": "string", "homedescription": "string", "visitordescription": "string",
+    "score": "string", "scoremargin": "string",
+    "player1_id": "bigint", "player1_team_id": "bigint", "player2_id": "bigint", "player2_team_id": "bigint",
+    "player3_id": "bigint", "player3_team_id": "bigint",
+}
+
+# nba_data shot chart detail.
+SHOTS = {
+    "game_id": "string", "game_event_id": "int", "player_id": "bigint", "team_id": "bigint", "period": "int",
+    "minutes_remaining": "int", "seconds_remaining": "int", "event_type": "string", "action_type": "string",
+    "shot_type": "string", "shot_zone_basic": "string", "shot_zone_area": "string", "shot_distance": "int",
+    "loc_x": "int", "loc_y": "int", "shot_made_flag": "int",
+}
+
+# Kaggle wyattowalsh/basketball, csv/game.csv (una fila por partido, columnas _home/_away).
+GAMES = {
+    "game_id": "string", "season_id": "string", "season_type": "string",
+    "team_id_home": "bigint", "team_id_away": "bigint", "pts_home": "int", "pts_away": "int", "wl_home": "string",
+}
+
+# JSONL de preprocess_sportvu. Un moment mezcla números, null y una lista: se lee como texto y las
+# posiciones se parsean aparte (Spark guarda el JSON crudo cuando el esquema dice string).
+TRACKING_JSON = "gameid STRING, gamedate STRING, eventId STRING, moments ARRAY<ARRAY<STRING>>"
+POSITIONS = "ARRAY<ARRAY<DOUBLE>>"
 
 
-def _schema(spec: str) -> StructType:
-    # spec: "col:tipo ..." con tipo en {s, l, i, d} (string, long, int, double)
-    t = {"s": StringType(), "l": LongType(), "i": IntegerType(), "d": DoubleType()}
-    return StructType([StructField(c, t[k]) for c, k in (p.split(":") for p in spec.split())])
+def typed(df: DataFrame, types: dict) -> DataFrame:
+    """Nombres en minúscula, casteo por nombre y game_id de 10 caracteres (§3.2)."""
+    df = df.toDF(*[c.lower() for c in df.columns])
+    cols = [F.col(c).cast(t).alias(c) for c, t in types.items()]
+    rest = [c for c in df.columns if c not in types]
+    return df.select(*cols, *rest).withColumn("game_id", F.lpad("game_id", 10, "0"))
 
 
-_STATS = "fgm:d fga:d fg_pct:d fg3m:d fg3a:d fg3_pct:d ftm:d fta:d ft_pct:d oreb:d dreb:d reb:d ast:d stl:d blk:d tov:d pf:d pts:d plus_minus:d video_available:d".split()
-_side = lambda s: " ".join(f"{c.split(':')[0]}_{s}:{c.split(':')[1]}" for c in _STATS)
-
-# Los conteos llegan como "25.0": se leen double y bronze los castea a int (ver ingest_games).
-# game_date llega como "1946-11-01 00:00:00": se lee string y bronze lo pasa a date.
-GAMES = _schema(
-    "season_id:s team_id_home:l team_abbreviation_home:s team_name_home:s game_id:s game_date:s matchup_home:s wl_home:s min:d "
-    + _side("home")
-    + " team_id_away:l team_abbreviation_away:s team_name_away:s matchup_away:s wl_away:s "
-    + _side("away")
-    + " season_type:s"
-)
-
-_P = lambda n: f"PERSON{n}TYPE:i PLAYER{n}_ID:l PLAYER{n}_NAME:s PLAYER{n}_TEAM_ID:l PLAYER{n}_TEAM_CITY:s PLAYER{n}_TEAM_NICKNAME:s PLAYER{n}_TEAM_ABBREVIATION:s"
-# SCORE ("2 - 0") y SCOREMARGIN (puede ser "TIE") son string.
-PBP = _schema(
-    "GAME_ID:s EVENTNUM:i EVENTMSGTYPE:i EVENTMSGACTIONTYPE:i PERIOD:i WCTIMESTRING:s PCTIMESTRING:s "
-    "HOMEDESCRIPTION:s NEUTRALDESCRIPTION:s VISITORDESCRIPTION:s SCORE:s SCOREMARGIN:s "
-    + " ".join(_P(n) for n in (1, 2, 3))
-    + " VIDEO_AVAILABLE_FLAG:i"
-)
-
-# GAME_DATE llega como "20231114": string, bronze lo pasa a date.
-SHOTS = _schema(
-    "GRID_TYPE:s GAME_ID:s GAME_EVENT_ID:i PLAYER_ID:l PLAYER_NAME:s TEAM_ID:l TEAM_NAME:s PERIOD:i MINUTES_REMAINING:i SECONDS_REMAINING:i "
-    "EVENT_TYPE:s ACTION_TYPE:s SHOT_TYPE:s SHOT_ZONE_BASIC:s SHOT_ZONE_AREA:s SHOT_ZONE_RANGE:s SHOT_DISTANCE:i LOC_X:i LOC_Y:i "
-    "SHOT_ATTEMPTED_FLAG:i SHOT_MADE_FLAG:i GAME_DATE:s HTM:s VTM:s"
-)
+def season_from_year(year: Column) -> Column:
+    """2015 -> '2015-16'."""
+    y = year.cast("int")
+    return F.concat(y.cast("string"), F.lit("-"), F.lpad(((y + 1) % 100).cast("string"), 2, "0"))

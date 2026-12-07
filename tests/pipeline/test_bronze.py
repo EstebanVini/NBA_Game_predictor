@@ -1,76 +1,84 @@
+"""Ingesta bronze sobre fixtures mínimos (líneas reales de cada fuente) en un DATA_ROOT temporal."""
 import json
 
 import pytest
 
-from pipeline.bronze.ingest_games import ingest_games
-from pipeline.bronze.ingest_pbp import ingest_nba_data
-from pipeline.common.paths import table_path
-from pipeline.common.schemas import PBP
-from pipeline.common.spark_session import get_spark
-
-PBP_ROW = "{gid},1,12,0,1,7:08 PM,12:00,,,,2 - 0,TIE,0,0,,0,,,,0,0,,0,,,,0,0,,0,,,,0"
-GAME_HEAD = ",".join(
-    ["season_id,team_id_home,team_abbreviation_home,team_name_home,game_id,game_date,matchup_home,wl_home,min"]
-    + [c + "_home" for c in "fgm fga fg_pct fg3m fg3a fg3_pct ftm fta ft_pct oreb dreb reb ast stl blk tov pf pts plus_minus video_available".split()]
-    + ["team_id_away,team_abbreviation_away,team_name_away,matchup_away,wl_away"]
-    + [c + "_away" for c in "fgm fga fg_pct fg3m fg3a fg3_pct ftm fta ft_pct oreb dreb reb ast stl blk tov pf pts plus_minus video_available".split()]
-    + ["season_type"]
-)
-
-
-def game_row(season_id, gid, pts="100.0", nulls=False):
-    v = ["" if nulls else "1.0"] * 20
-    v[17] = pts
-    return f"{season_id},1,AAA,A,{gid},1996-11-01 00:00:00,m,W,240," + ",".join(v) + ",2,BBB,B,m,L," + ",".join(v) + ",Regular Season"
+PBP_HEADER = ("GAME_ID,EVENTNUM,EVENTMSGTYPE,EVENTMSGACTIONTYPE,PERIOD,WCTIMESTRING,PCTIMESTRING,HOMEDESCRIPTION,"
+              "NEUTRALDESCRIPTION,VISITORDESCRIPTION,SCORE,SCOREMARGIN,PERSON1TYPE,PLAYER1_ID,PLAYER1_NAME,"
+              "PLAYER1_TEAM_ID,PLAYER1_TEAM_CITY,PLAYER1_TEAM_NICKNAME,PLAYER1_TEAM_ABBREVIATION,PERSON2TYPE,"
+              "PLAYER2_ID,PLAYER2_NAME,PLAYER2_TEAM_ID,PLAYER2_TEAM_CITY,PLAYER2_TEAM_NICKNAME,"
+              "PLAYER2_TEAM_ABBREVIATION,PERSON3TYPE,PLAYER3_ID,PLAYER3_NAME,PLAYER3_TEAM_ID,PLAYER3_TEAM_CITY,"
+              "PLAYER3_TEAM_NICKNAME,PLAYER3_TEAM_ABBREVIATION,VIDEO_AVAILABLE_FLAG\n")
+PBP_ROW = ("21500001,1,10,0,1,8:12 PM,12:00,Jump Ball Horford vs. Drummond: Tip to Ilyasova,\"\",\"\",\"\",\"\",4,"
+           "201143,Al Horford,1610612737,Atlanta,Hawks,ATL,5,203083,Andre Drummond,1610612765,Detroit,Pistons,DET,"
+           "5,101141,Ersan Ilyasova,1610612765,Detroit,Pistons,DET,1\n")
+PBP_PO_ROW = "41500101,0,12,0,1,12:55 PM,12:00,,Start of 1st Period,,,,0,0,,,,,,0,0,,,,,,0,0,,,,,,0\n"
+SHOTS = ("GRID_TYPE,GAME_ID,GAME_EVENT_ID,PLAYER_ID,PLAYER_NAME,TEAM_ID,TEAM_NAME,PERIOD,MINUTES_REMAINING,"
+         "SECONDS_REMAINING,EVENT_TYPE,ACTION_TYPE,SHOT_TYPE,SHOT_ZONE_BASIC,SHOT_ZONE_AREA,SHOT_ZONE_RANGE,"
+         "SHOT_DISTANCE,LOC_X,LOC_Y,SHOT_ATTEMPTED_FLAG,SHOT_MADE_FLAG,GAME_DATE,HTM,VTM\n"
+         "Shot Chart Detail,21500001,6,200794,Paul Millsap,1610612737,Atlanta Hawks,1,11,0,Made Shot,"
+         "Step Back Jump shot,2PT Field Goal,In The Paint (Non-RA),Right Side(R),8-16 ft.,12,76,95,1,1,20151027,ATL,DET\n")
+# ponytail: encabezado de Kaggle reducido a las columnas que usa el pipeline; validar con game.csv real en F1.
+GAMES = ("season_id,team_id_home,game_id,game_date,wl_home,pts_home,team_id_away,pts_away,season_type\n"
+         "22015,1610612737,0021500001,2015-10-27 00:00:00,L,94,1610612765,106,Regular Season\n")
+EVENT = {"gameid": "0021500001", "gamedate": "2015-10-27", "eventId": "1", "visitor": {}, "home": {},
+         "moments": [[1, 1445990000000, 720.0, 24.0, None, [[-1, -1, 47.3, 25.1, 5.2], [1610612737, 201143, 45.1, 30.2, 0.0]]],
+                     [1, 1445990000040, 719.96, None, None, [[-1, -1, 47.0, 25.0, 5.0]]]]}
 
 
 @pytest.fixture
-def spark(tmp_path, monkeypatch):
-    monkeypatch.setenv("SPARK_MASTER_URL", "local[*]")
+def lake(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("SPARK_MASTER_URL", "local[2]")
+    nba, kag, svu = tmp_path / "raw/nba_data", tmp_path / "raw/kaggle/csv", tmp_path / "raw/sportvu_jsonl"
+    for d in (nba, kag, svu):
+        d.mkdir(parents=True)
+    (nba / "nbastats_2015.csv").write_text(PBP_HEADER + PBP_ROW)
+    (nba / "nbastats_po_2015.csv").write_text(PBP_HEADER + PBP_PO_ROW)
+    (nba / "shotdetail_2015.csv").write_text(SHOTS)
+    (kag / "game.csv").write_text(GAMES)
+    (svu / "0021500001.jsonl").write_text(json.dumps(EVENT) + "\n")
+    from pipeline.common.spark_session import get_spark
     return get_spark("test_bronze")
 
 
-def test_pbp_lpad_season_y_log(spark, tmp_path):
-    d = tmp_path / "raw" / "nba_data"
-    d.mkdir(parents=True)
-    head = ",".join(PBP.fieldNames()).upper()
-    (d / "nbastats_1996.csv").write_text(head + "\n" + PBP_ROW.format(gid=29600001) + "\n")
-    (d / "nbastats_po_2024.csv").write_text(head + "\n" + PBP_ROW.format(gid=42400101) + "\n")
-    ingest_nba_data(spark, "nbastats", PBP, "pbp")
-    got = {r.game_id: (r.season, r.season_type) for r in spark.read.format("delta").load(table_path("bronze", "pbp")).collect()}
-    assert got == {"0029600001": ("1996-97", "Regular Season"), "0042400101": ("2024-25", "Playoffs")}
-    log = spark.read.format("delta").load(table_path("bronze", "ingestion_log")).collect()
-    assert sorted((r.source, r.rows) for r in log) == [("pbp", 1), ("pbp", 1)] and all(r.bytes > 0 for r in log)
+def test_ingesta_bronze(lake):
+    from pipeline.bronze import ingest_games, ingest_nba_data, ingest_sportvu
+    from pipeline.common.paths import table_path
+    for job in (ingest_games, ingest_nba_data, ingest_sportvu):
+        job.main()
+    read = lambda t: lake.read.format("delta").load(table_path("bronze", t))
+
+    pbp = {r.season_type: r for r in read("pbp").collect()}
+    assert pbp["Regular Season"].game_id == "0021500001" and pbp["Regular Season"].player1_team_id == 1610612737
+    assert pbp["Playoffs"].game_id == "0041500101" and {r.season for r in pbp.values()} == {"2015-16"}
+    shot = read("shots").first()
+    assert (shot.game_id, shot.shot_made_flag, shot.loc_x, shot.season) == ("0021500001", 1, 76, "2015-16")
+    game = read("games").first()
+    assert (game.game_id, game.season, str(game.game_date), game.pts_away) == ("0021500001", "2015-16", "2015-10-27", 106)
+
+    trk = read("tracking").orderBy("ts_ms", "player_id").collect()
+    assert len(trk) == 3  # 2 entidades en el 1er momento + 1 en el 2º
+    assert (trk[0].team_id, trk[0].x, trk[0].shot_clock, trk[0].period) == (-1, 47.3, 24.0, 1)
+    assert trk[2].shot_clock is None and trk[1].player_id == 201143
+
+    log = {r.source: r.rows for r in read("ingestion_log").groupBy("source").sum("rows")
+           .withColumnRenamed("sum(rows)", "rows").collect()}
+    assert log == {"kaggle_games": 1, "nba_data_pbp": 2, "nba_data_shots": 1, "sportvu": 3}
+    ingest_games.main()  # re-ingesta: idempotente, no duplica tabla ni log
+    assert read("games").count() == 1 and read("ingestion_log").count() == 5
 
 
-def test_games_season_y_dedupe(spark, tmp_path):
-    f = tmp_path / "game.csv"
-    # game_id duplicado: gana la fila con menos nulos.
-    f.write_text("\n".join([GAME_HEAD, game_row(21996, 29600001, "98.0", nulls=True), game_row(21996, "0029600001"), game_row(42000, "0042000101")]) + "\n")
-    gl = tmp_path / "gamelog"
-    gl.mkdir()
-    head = ["SEASON_ID", "TEAM_ID", "GAME_ID", "GAME_DATE", "MATCHUP", "WL", "PTS"]
-    rows = [["22023", 1, "0022300001", "2023-10-24", "AAA vs. BBB", "W", 110], ["22023", 2, "0022300001", "2023-10-24", "BBB @ AAA", "L", 99],
-            ["22023", 3, "0022300002", "2023-10-24", "CCC @ DDD", "L", 90]]  # sin el lado local: se descarta
-    (gl / "2023-24_Regular_Season.json").write_text(json.dumps({"resultSets": [{"headers": head, "rowSet": rows}]}))
-    assert ingest_games(spark, str(f), str(gl)) == 1
-    rows = {r.game_id: r for r in spark.read.format("delta").load(table_path("bronze", "games")).collect()}
-    assert sorted(rows) == ["0022300001", "0029600001", "0042000101"]
-    g = rows["0022300001"]
-    assert (g.season, g.team_id_home, g.team_id_away, g.pts_home, g.pts_away, str(g.game_date)) == ("2023-24", 1, 2, 110, 99, "2023-10-24")
-    assert rows["0029600001"].season == "1996-97" and rows["0029600001"].pts_home == 100
-    assert rows["0042000101"].season == "2000-01"
-
-
-@pytest.mark.data
-def test_bronze_tables_readable():
-    spark = get_spark("test_bronze_data")
-    for t in ["games", "pbp", "shots", "ingestion_log", "tracking"]:
-        assert spark.read.format("delta").load(table_path("bronze", t)).limit(1).count() == 1, t
-
-
-@pytest.mark.data
-def test_games_game_id_unique():
-    df = get_spark("test_bronze_data").read.format("delta").load(table_path("bronze", "games"))
-    assert df.count() == df.select("game_id").distinct().count()
+def test_quality_bronze(lake):
+    from pipeline.bronze import ingest_games, ingest_nba_data, ingest_sportvu
+    from pipeline.common import quality
+    import os
+    from pathlib import Path
+    (Path(os.environ["DATA_ROOT"]) / "raw/sportvu_jsonl/0021500002.jsonl").write_text(
+        json.dumps({**EVENT, "gameid": "0021500002", "moments": []}) + "\n")
+    for job in (ingest_games, ingest_nba_data, ingest_sportvu):
+        job.main()
+    q = quality.bronze()
+    assert q["games"] == q["games_distinct_game_id"] == 1 and q["games_duplicated_game_id"] == 0
+    assert q["tracking_games"] == 1
+    assert list(q["sportvu_files_without_rows"]) == ["0021500002.jsonl"]
