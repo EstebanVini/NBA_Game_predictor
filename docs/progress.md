@@ -62,7 +62,7 @@ Los lineamientos del curso piden una recomendación de negocio (documento, ≥ 5
 | `bronze/games` | 65,698 | 1 (Kaggle `csv/game.csv`) | 0.02 GB | ~1 min |
 | `bronze/pbp` | 16,699,012 | 58 (29 temporadas × regular/playoffs) | 2.90 GB | ~3 min (pbp + shots) |
 | `bronze/shots` | 6,094,438 | 58 | 1.20 GB | (mismo job) |
-| `bronze/tracking` | 1,447,272,436 | 631 de 632 JSONL (uno sin filas, ver reporte de calidad) | 64.43 GB | ~12 min |
+| `bronze/tracking` | 1,447,272,436 | 631 de 632 JSONL (uno sin filas, ver reporte de calidad) | 64.43 GB | (inició 14:43; ver `gcloud dataproc jobs describe`) |
 
 El esquema supuesto para Kaggle `game.csv` coincidió con el archivo real (el job castea por nombre y habría fallado si faltara una columna).
 
