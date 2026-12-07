@@ -86,8 +86,7 @@ def test_gold(spark, tmp_path):
 
     model.main()
     meta = json.loads((tmp_path / "models" / "v1" / "model.json").read_text())
-    teams = json.loads((tmp_path / "models" / "v1" / "teams.json").read_text())
-    assert len(meta["coef"]) == len(meta["features"]) == len(meta["mean"]) and len(teams) == 6
+    assert len(meta["coef"]) == len(meta["features"]) == len(meta["mean"])
     assert "x_style_1_0" in meta["features"] and meta["styles"] == {"off": ["o0", "o1"], "def": ["d0", "d1"]}
     p = read("predictions").toPandas()
     pairs = p.groupby("game_id").p_model.sum()

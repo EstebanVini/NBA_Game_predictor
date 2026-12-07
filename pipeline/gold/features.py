@@ -1,7 +1,7 @@
-"""silver -> gold/team_features, gold/matchups y gold/latest_team_features (PLAN §7.3, Fase 4).
+"""silver -> gold/team_features y gold/matchups (PLAN §7.3, Fase 4).
 
 Regla §3.1: toda variable de un partido sale SOLO de partidos anteriores (`rowsBetween(-N, -1)`; Elo antes del
-partido). `latest_team_features` incluye el último partido: es el estado del equipo "hoy", para la API.
+partido).
 """
 from pyspark.sql import Window
 from pyspark.sql import functions as F
@@ -52,13 +52,12 @@ def main() -> None:
 
     ordered = games.orderBy("game_date", "game_id").select(
         "game_id", "season", "team_id_home", "team_id_away", "home_win", F.col("pts_home") - F.col("pts_away")).collect()
-    pre, post = elo([tuple(r) for r in ordered])
+    pre, _ = elo([tuple(r) for r in ordered])
     elo_df = spark.createDataFrame([(g, t, r) for (g, t), r in pre.items()], "game_id string, team_id bigint, elo_pre double")
 
     w = Window.partitionBy("team_id").orderBy("game_date", "game_id")
     # ponytail: ventanas sobre toda la historia del equipo (cruzan temporadas), sin encoger hacia la media de la liga
     prev = {f"{c}_l{n}": F.avg(F.col(c).cast("double")).over(w.rowsBetween(-n, -1)) for c in base for n in WINDOWS}
-    incl = {f"{c}_l{n}": F.avg(F.col(c).cast("double")).over(w.rowsBetween(-(n - 1), 0)) for c in base for n in WINDOWS}
     rest = F.least(F.datediff("game_date", F.lag("game_date").over(w)), F.lit(MAX_REST))
     tf = (tg.join(elo_df, ["game_id", "team_id"])
           .select("game_id", "team_id", "opp_team_id", "season", "game_date", "is_home", "won", "elo_pre",
@@ -66,15 +65,6 @@ def main() -> None:
     tf = tf.withColumn("is_back_to_back", F.col("rest_days") == 1)
     tf.write.format("delta").mode("overwrite").option("overwriteSchema", "true") \
         .partitionBy("season").save(table_path("gold", "team_features"))
-
-    # Estado "hoy" = ventanas que incluyen el último partido + Elo después de ese partido.
-    last = Window.partitionBy("team_id").orderBy(F.desc("game_date"), F.desc("game_id"))
-    elo_post = spark.createDataFrame(list(post.items()), "team_id bigint, elo_pre double")
-    latest = (tg.select("team_id", "game_date", *[e.alias(k) for k, e in incl.items()],
-                        F.row_number().over(last).alias("rn"))
-              .where("rn = 1").drop("rn").withColumnRenamed("game_date", "last_game_date").join(elo_post, "team_id"))
-    latest.write.format("delta").mode("overwrite").option("overwriteSchema", "true") \
-        .save(table_path("gold", "latest_team_features"))
 
     feats = [c for c in tf.columns if c not in ("game_id", "team_id", "opp_team_id", "season", "game_date",
                                                 "is_home", "won")]
@@ -87,7 +77,7 @@ def main() -> None:
         .partitionBy("season").save(table_path("gold", "matchups"))
 
     n_valid, n_m = games.count(), spark.read.format("delta").load(table_path("gold", "matchups")).count()
-    print(f"GOLD matchups: {n_m} (2 x válidos = {2 * n_valid}) · team_features: {tf.count()} · latest: {latest.count()}")
+    print(f"GOLD matchups: {n_m} (2 x válidos = {2 * n_valid}) · team_features: {tf.count()}")
 
 
 if __name__ == "__main__":

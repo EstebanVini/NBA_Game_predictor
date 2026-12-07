@@ -1,6 +1,6 @@
-"""gold/matchups -> modelo de probabilidad de victoria, comparación contra baselines y exportación para la API.
+"""gold/matchups -> modelo de probabilidad de victoria, comparación contra baselines y exportación.
 
-- Variables (las mismas que reconstruye la API desde `latest_team_features`): diferencias A − B de cada promedio
+- Variables: diferencias A − B de cada promedio
   móvil, Elo y descanso; local (+1/−1); back-to-back de cada uno; cruces de estilo
   `x_style_i_j = A ofensivo i × B defensivo j` (y al revés).
 - Regresión logística de MLlib; regParam elegido en validación; prueba = 2022-23 a 2024-25 (PLAN §3.1).
@@ -9,14 +9,12 @@
 - Caso de negocio: casino con momios de Elo vs. del modelo (ver `casino`).
 """
 import json
-import math
 
 import numpy as np
 from pyspark.ml import Pipeline
 from pyspark.ml.classification import LogisticRegression
 from pyspark.ml.feature import StandardScaler, VectorAssembler
 from pyspark.ml.functions import vector_to_array
-from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 from pipeline.common.paths import SETTINGS, table_path, uri
@@ -145,19 +143,9 @@ def main() -> None:
     for k, v in case.items():
         print(f"CASE {k}: {v}")
 
-    # Exportación para la API (sin Spark): coeficientes en escala estandarizada + medias y desviaciones.
-    stages = model.stages
-    scaler, lr = stages[1], stages[2]
+    # Exportación: coeficientes en escala estandarizada + medias y desviaciones (el modelo cabe en un JSON).
+    scaler, lr = model.stages[1], model.stages[2]
     catalog = read("silver", "style_catalog").orderBy("side", "style").collect()
-    g = read("bronze", "games")
-    names = (g.select(F.col("team_id_home").alias("id"), F.col("team_abbreviation_home").alias("abbreviation"),
-                      F.col("team_name_home").alias("name"), "game_date")
-             .union(g.select("team_id_away", "team_abbreviation_away", "team_name_away", "game_date")))
-    names = names.withColumn("rn", F.row_number().over(Window.partitionBy("id").orderBy(F.desc("game_date")))) \
-        .where("rn = 1").drop("rn", "game_date")
-    latest = read("gold", "latest_team_features").join(names.withColumnRenamed("id", "team_id"), "team_id", "left")
-    teams = [{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.asDict().items()}
-             for r in latest.collect()]
     meta = {
         "version": VERSION, "features": runs["modelo"][1], "reg_param": runs["modelo"][2],
         "mean": list(scaler.mean), "std": list(scaler.std), "coef": list(lr.coefficients), "intercept": lr.intercept,
@@ -169,10 +157,8 @@ def main() -> None:
         "rows": {"matchups": total, "used": data.count()},
     }
     write_text(spark, uri(SETTINGS["paths"]["models"], VERSION, "model.json"), json.dumps(meta, indent=1))
-    write_text(spark, uri(SETTINGS["paths"]["models"], VERSION, "teams.json"),
-               json.dumps(teams, indent=1, default=lambda x: None if isinstance(x, float) and math.isnan(x) else x))
     write_text(spark, uri(SETTINGS["paths"]["models"], VERSION, "predictions.csv"), pdf.to_csv(index=False))
-    print(f"MODEL exportado: {uri(SETTINGS['paths']['models'], VERSION)} ({len(teams)} equipos)")
+    print(f"MODEL exportado: {uri(SETTINGS['paths']['models'], VERSION)}")
 
 
 if __name__ == "__main__":
