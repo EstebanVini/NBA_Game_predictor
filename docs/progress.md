@@ -90,3 +90,16 @@ Durante `ingest_sportvu`, Google reclamó un worker *spot* (`Lost executor ... E
 - Primera versión contaba rebotes de equipo (bola muerta entre tiros libres) → % rebote ofensivo de 31.5 %. Corregido: solo rebotes de jugador.
 - Tracking (1 partido real, 0021500492): velocidad media 5.8–6.0 pies/s. Defensor más cercano: con el segundo registrado del tiro salía 8.6–10 pies; el registro va ~2-3 s atrasado. Buscando en los 4 s previos el momento con el balón en manos del tirador (~1 pie), sale 4.6–5.3 pies (mediana 4.0), en línea con lo típico de la NBA.
 - `silver/games` sale del play-by-play (1996-97 a 2024-25); Kaggle no cubre las últimas temporadas y queda como validación independiente del marcador.
+
+### Silver en Dataproc (2026-12-07)
+| Tabla | Filas | Nota |
+|---|---|---|
+| `silver/games` | 36,668 | 1996-97 a 2024-25, temporada regular + playoffs; 0 `game_id` duplicados |
+| `silver/data_quality_issues` | 107 | `marcador_vs_eventos` 102, `marcador_vs_kaggle` 5 |
+| `silver/team_game` | 73,122 | = 2 × 36,561 válidos; 0 partidos sin 2 filas; 0 `off_rtg` nulos |
+| `silver/tracking_team_game` | 1,262 | = 2 × 631 partidos con SportVU |
+
+- **Partidos inválidos: 107 de 36,668 (0.29 %)**, bajo el umbral de 2 %. Por temporada: ≤ 3 hasta 2007-08, 8–18 por temporada de 2008-09 a 2016-17, 1 en 2022-23. Casi todos son `marcador_vs_eventos`: el PBP de esos años omite algún evento con puntos. Se excluyen de `team_game`.
+- **Bug encontrado en la 1ª corrida:** `team_game` salió con 78,072 filas (4,950 de más). En 1996-2002 parte de los eventos de Charlotte trae el `team_id` 1610612740 (la franquicia que pasó a Nueva Orleans): aparecía un tercer equipo en el partido y el cruce equipo-rival multiplicaba filas. Arreglo: `pbp.on_game_teams` reasigna cualquier `team_id` ajeno al partido al local o visitante según el lado de la descripción.
+- **Memoria del driver:** `games_clean` se atoró con "Failed to allocate a page ... try again" (broadcast automático armado en el driver, master e2-standard-4). Se desactivó el broadcast automático; solo se difunde lo marcado con `F.broadcast`.
+
