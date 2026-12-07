@@ -103,3 +103,20 @@ Durante `ingest_sportvu`, Google reclamó un worker *spot* (`Lost executor ... E
 - **Bug encontrado en la 1ª corrida:** `team_game` salió con 78,072 filas (4,950 de más). En 1996-2002 parte de los eventos de Charlotte trae el `team_id` 1610612740 (la franquicia que pasó a Nueva Orleans): aparecía un tercer equipo en el partido y el cruce equipo-rival multiplicaba filas. Arreglo: `pbp.on_game_teams` reasigna cualquier `team_id` ajeno al partido al local o visitante según el lado de la descripción.
 - **Memoria del driver:** `games_clean` se atoró con "Failed to allocate a page ... try again" (broadcast automático armado en el driver, master e2-standard-4). Se desactivó el broadcast automático; solo se difunde lo marcado con `F.broadcast`.
 
+
+## Fase 3 — Estilos (Dataproc, 2026-12-07)
+KMeans k = 4 ofensiva (silhouette 0.165) y k = 4 defensa (0.196); clasificador solo-PBP: **85.1 %** / **90.0 %** (CV 5 pliegues, ≥ 70 % ✓). `silver/team_style` 73,122 filas, 0 sin probabilidades. Detalle en `docs/styles.md`.
+
+## Fases 4-5 — Gold y modelo (Dataproc, 2026-12-07)
+`gold/matchups` 73,122 = 2 × 36,561 válidos ✓ · `latest_team_features` 30 equipos. Regresión logística, regParam = 0.1 (log loss de validación 0.6326).
+
+| Prueba 2022-23 a 2024-25 (7,878 filas) | accuracy | log loss | Brier | AUC | ECE |
+|---|---|---|---|---|---|
+| Modelo | 0.6461 | 0.6231 | 0.2170 | 0.7082 | 0.0134 |
+| Sin estilos (ablación) | 0.6438 | 0.6231 | 0.2171 | 0.7078 | 0.0104 |
+| Elo | 0.6403 | 0.6354 | 0.2222 | 0.6971 | 0.0439 |
+| Siempre local | 0.5575 | 0.6902 | 0.2485 | 0.5539 | 0.0422 |
+
+Caso casino (margen 5 %, 1 unidad por apuesta): momios Elo vs. apostador con modelo → −682 u (−20.4 %, 3,343 apuestas); momios del modelo vs. apostador con Elo → +138 u (+4.4 %, 3,129 apuestas). Los estilos no mejoran la log loss (ablación): aportan explicación, no precisión.
+
+Recortes por tiempo (siguientes pasos): sin SHAP (factores = coeficiente × variable estandarizada), sin calibración isotónica, sin GBT, sin ajuste de inicio de temporada en ventanas, sin Dockerfile de la API.

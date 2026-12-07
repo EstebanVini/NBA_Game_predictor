@@ -3,16 +3,18 @@
 > Actualizar después de CADA tarea. Si la sesión se corta, otra debe poder continuar leyendo solo este archivo y `DEV_PLAN.md`.
 
 ## Actual
-- **Fase:** 2 — Silver
-- **Tarea:** 2.1–2.5 completas en Dataproc; reporte `phases/fase-2.md`.
-- **Estado:** esperando aprobación del usuario
+- **Fase:** 3–8 (sprint para presentar 2026-12-07 19:00)
+- **Tarea:** estilos, gold, modelo, API, notebook, documento y guion hechos; resultados en progress.md.
+- **Estado:** falta ejecutar notebook en Dataproc, probar página en laptop, costo real de Facturación en documento.md
 
 ## Último paso terminado
 2026-12-07: Fase 1 aprobada (tag `fase-1` local; el proxy de la sesión no deja subir tags). Fase 2: `pipeline/silver/{pbp,games_clean,team_game,tracking_team_game}.py`, `quality.silver()`, `docs/data_dictionary.md`, `make gcp-silver`. 10 pruebas pasan. Validación local en `docs/progress.md` (Fase 2).
+2026-12-07: Fase 2 aprobada, en main (PR #1), tag `fase-2` local.
 2026-12-07: 1ª corrida en Dataproc: team_game 78,072 filas (4,950 de más, 1,080 off_rtg nulo). Causa: en 1996-2002 parte de los eventos de Charlotte trae el team_id 1610612740 (tercer equipo en el partido). Arreglo: `pbp.on_game_teams` reasigna al local/visitante por lado de la descripción (games_clean y team_game). Re-corrido: team_game 73,122 = 2 × 36,561 válidos, 0 off_rtg nulos, inválidos 0.29 %. `games_clean` se atoró por memoria del driver (broadcast automático) → desactivado en `spark_session.py`.
 
 ## Siguiente paso exacto
-1. Esperar aprobación de Fase 2 → `git tag fase-2` → Fase 3 (estilos, `pipeline/silver/team_style.py`).
+1. Usuario: notebook (`jupyter nbconvert --execute`), API local, capturas, costo de Facturación → `docs/documento.md`.
+2. Después de presentar: revisión ponytail y `phases/fase-3..8.md`.
 
 ## Archivos tocados (tarea en curso)
 - pipeline/silver/*.py, pipeline/common/quality.py, tests/pipeline/test_silver.py, docs/data_dictionary.md, Makefile (`gcp-silver`).

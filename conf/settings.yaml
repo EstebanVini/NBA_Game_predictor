@@ -15,3 +15,8 @@ splits:
   test: ["2022-23", "2024-25"]
 
 windows: [5, 10, 20]
+
+# Nombres de los estilos (Fase 3, corrida 2026-12-07, KMeans seed 42; ver docs/styles.md). Índice = style.
+style_names:
+  off: ["Ritmo alto sin media distancia", "Perimetral (triples)", "Media distancia clásica", "Físico: rebote ofensivo y tiros contestados"]
+  def: ["Presión individual", "Protege el aro, concede media distancia", "Cierra la pintura, concede triples", "Cierra el perímetro, concede el aro"]
