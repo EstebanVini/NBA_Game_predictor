@@ -20,6 +20,8 @@ def pbp_rows():
         r(G1, 6, 3, "", "Morris Free Throw 1 of 1 (4 PTS)", "4 - 2", 2, DET),
         r(G1, 7, 2, "MISS Horford Jump Shot", "", None, 6, ATL),
         r(G1, 8, 4, "", "Pistons Rebound", None, DET, None),                    # rebote de equipo: no cuenta
+        r(G1, 9, 2, "", "MISS Morris Jump Shot", None, 2, DET),
+        r(G1, 10, 4, "Mourning REBOUND", "", None, 7, 1610612740),              # 3er team_id (Charlotte 1996-02)
         # G2: Kaggle dice otro marcador -> inválido
         r(G2, 1, 1, "Millsap Layup (2 PTS)", "", "0 - 2", 1, ATL),
         r(G2, 2, 1, "", "Morris Layup (2 PTS)", "2 - 2", 2, DET),
@@ -78,11 +80,11 @@ def test_silver(spark):
     tg = {r.team_id: r for r in read("team_game").collect()}
     assert set(tg) == {ATL, DET}  # solo el partido válido, 2 filas
     d, a = tg[DET], tg[ATL]
-    assert (d.fga, d.fg3a, d.fg3m, d.fta, d.ftm, d.pts, d.oreb, d.dreb, d.ast) == (2, 2, 1, 1, 1, 4, 1, 0, 1)
-    assert (a.fga, a.tov, a.oreb, a.pts, a.is_home, a.won, d.won) == (2, 1, 0, 2, True, False, True)
-    assert d.possessions == pytest.approx(2 - 1 + 0 + 0.44) and a.possessions == pytest.approx(3)
-    assert d.oreb_rate == 1.0 and d.corner3_fga_rate == 0.5 and a.rim_fga_rate == 0.5
-    assert a.opp_fg3a_rate == 1.0 and a.def_rtg == pytest.approx(100 * 4 / 1.44)
+    assert (d.fga, d.fg3a, d.fg3m, d.fta, d.ftm, d.pts, d.oreb, d.dreb, d.ast) == (3, 2, 1, 1, 1, 4, 1, 0, 1)
+    assert (a.fga, a.tov, a.oreb, a.dreb, a.pts, a.is_home, a.won, d.won) == (2, 1, 0, 1, 2, True, False, True)
+    assert d.possessions == pytest.approx(3 - 1 + 0 + 0.44) and a.possessions == pytest.approx(3)
+    assert d.oreb_rate == 0.5 and a.dreb_rate == 0.5 and d.corner3_fga_rate == 0.5 and a.rim_fga_rate == 0.5
+    assert a.opp_fg3a_rate == pytest.approx(2 / 3) and a.def_rtg == pytest.approx(100 * 4 / 2.44)
 
     trk = {r.team_id: r for r in read("tracking_team_game").collect()}
     assert trk[ATL].avg_closest_def_dist_on_shots == 3.0 and trk[DET].opp_avg_closest_def_dist == 3.0

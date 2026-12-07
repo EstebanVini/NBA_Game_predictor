@@ -7,7 +7,7 @@ from pyspark.sql import functions as F
 
 from pipeline.common.paths import table_path
 from pipeline.common.spark_session import get_spark
-from pipeline.silver.pbp import events
+from pipeline.silver.pbp import events, on_game_teams
 
 COUNTS = ["fga", "fgm", "fg3a", "fg3m", "fta", "ftm", "tov", "ast"]
 
@@ -16,7 +16,7 @@ def main() -> None:
     spark = get_spark("team_game")
     read = lambda layer, t: spark.read.format("delta").load(table_path(layer, t))
     games = read("silver", "games").where("is_valid")
-    ev = events(spark).join(games.select("game_id"), "game_id", "left_semi")
+    ev = on_game_teams(events(spark), games.select("game_id", "team_id_home", "team_id_away"))
 
     # Rebote ofensivo = lo toma el mismo equipo del último tiro fallado.
     w = Window.partitionBy("game_id").orderBy("eventnum").rowsBetween(Window.unboundedPreceding, -1)

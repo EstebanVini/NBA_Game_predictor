@@ -7,7 +7,7 @@ from pyspark.sql import functions as F
 
 from pipeline.common.paths import table_path
 from pipeline.common.spark_session import get_spark
-from pipeline.silver.pbp import events
+from pipeline.silver.pbp import events, on_game_teams
 
 
 def main() -> None:
@@ -24,14 +24,13 @@ def main() -> None:
                                .groupBy("game_id", "team_id").count()
                                .groupBy("game_id").agg(F.max_by("team_id", "count").alias(name)))
     meta = ev.groupBy("game_id").agg(F.first("season").alias("season"), F.first("season_type").alias("season_type"))
-    team_pts = ev.groupBy("game_id", "team_id").agg(F.sum("pts").alias("ev_pts"))
+    teams = side("home_side", "team_id_home").join(side("away_side", "team_id_away"), "game_id")
+    team_pts = on_game_teams(ev, teams).groupBy("game_id", "team_id").agg(F.sum("pts").alias("ev_pts"))
     date = bronze("shots").groupBy("game_id").agg(F.min(F.to_date("game_date", "yyyyMMdd")).alias("game_date"))
     kaggle = bronze("games").dropDuplicates(["game_id"]).select(
         "game_id", F.col("pts_home").alias("kaggle_pts_home"), F.col("pts_away").alias("kaggle_pts_away"))
 
-    g = (meta.join(score, "game_id", "left")
-         .join(side("home_side", "team_id_home"), "game_id", "left")
-         .join(side("away_side", "team_id_away"), "game_id", "left")
+    g = (meta.join(score, "game_id", "left").join(teams, "game_id", "left")
          .join(date, "game_id", "left").join(kaggle, "game_id", "left")
          .join(team_pts.select("game_id", F.col("team_id").alias("team_id_home"), F.col("ev_pts").alias("ev_pts_home")),
                ["game_id", "team_id_home"], "left")

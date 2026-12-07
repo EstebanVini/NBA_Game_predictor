@@ -38,3 +38,14 @@ def events(spark: SparkSession) -> DataFrame:
         ((t == 1) & (F.coalesce("player2_id", F.lit(0)) > 0)).alias("ast"),
         (F.when(t == 1, F.when(is_3, 3).otherwise(2)).when(is_fta & ~is_miss, 1).otherwise(0)).alias("pts"),
     )
+
+
+def on_game_teams(ev: DataFrame, teams: DataFrame) -> DataFrame:
+    """Reasigna team_id a uno de los dos equipos del partido (`teams`: game_id, team_id_home, team_id_away).
+
+    En 1996-2002 parte de los eventos de Charlotte viene con el team_id de la franquicia que se mudó a Nueva
+    Orleans (1610612740): un tercer equipo en el partido. Se asigna por el lado de la descripción.
+    """
+    home, away, team = F.col("team_id_home"), F.col("team_id_away"), F.col("team_id")
+    fixed = F.when(team.isin(home, away), team).when(F.col("home_side"), home).when(F.col("away_side"), away)
+    return ev.join(teams, "game_id").withColumn("team_id", fixed).drop("team_id_home", "team_id_away")
