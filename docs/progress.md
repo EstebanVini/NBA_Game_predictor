@@ -55,3 +55,13 @@ Los lineamientos del curso piden una recomendación de negocio (documento, ≥ 5
 - **Reducido:** Fase 7 = FastAPI (`/predict`, `/teams`, `/health`) + una página HTML de consulta, corriendo local en la demo.
 - **Nuevo:** Fase 8 (notebook, gráficas, documento, presentación) y `ml/business_case.py` (pérdida simulada del casino con momios de Elo vs. del modelo).
 - Caso de negocio hipotético: casa de apuestas que fija momios; la "referencia actual" es el modelo Elo.
+
+### Ingesta bronze en Dataproc (`make gcp-ingest`, 2026-12-07)
+| Tabla | Filas | Archivos de origen | Crudo leído | Tiempo aprox. |
+|---|---|---|---|---|
+| `bronze/games` | 65,698 | 1 (Kaggle `csv/game.csv`) | 0.02 GB | ~1 min |
+| `bronze/pbp` | 16,699,012 | 58 (29 temporadas × regular/playoffs) | 2.90 GB | ~3 min (pbp + shots) |
+| `bronze/shots` | 6,094,438 | 58 | 1.20 GB | (mismo job) |
+| `bronze/tracking` | en curso | 632 JSONL | 64.43 GB | — |
+
+El esquema supuesto para Kaggle `game.csv` coincidió con el archivo real (el job castea por nombre y habría fallado si faltara una columna).
